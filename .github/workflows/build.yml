@@ -1,0 +1,103 @@
+name: build-and-test
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -B build -G Xcode -DCMAKE_BUILD_TYPE=Release
+      - name: Build plugin (VST3, AU, Standalone) and tests
+        run: cmake --build build --config Release --target HouseOfSounds_VST3 HouseOfSounds_AU HouseOfSounds_Standalone hos_tests -- -quiet
+      - name: Check universal binary and bundled samples
+        run: |
+          lipo -info "build/HouseOfSounds_artefacts/Release/VST3/House of Sounds.vst3/Contents/MacOS/House of Sounds"
+          test -f "build/HouseOfSounds_artefacts/Release/VST3/House of Sounds.vst3/Contents/Resources/Samples/Grand/map.txt"
+          test -f "build/HouseOfSounds_artefacts/Release/AU/House of Sounds.component/Contents/Resources/Samples/Grand/map.txt"
+          du -sh "build/HouseOfSounds_artefacts/Release/VST3/House of Sounds.vst3"
+      - name: Test suite T1-T13 (full)
+        id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p shots
+          ./build/hos_tests_artefacts/Release/hos_tests --snap shots | tee test_report_mac.txt
+      - name: Mutation check (a 40-cent detune must FAIL the tuning test)
+        id: mutation
+        continue-on-error: true
+        run: set -o pipefail; ./build/hos_tests_artefacts/Release/hos_tests --detune-cents 40 | tee -a test_report_mac.txt
+      - name: Ad-hoc sign
+        run: |
+          codesign --force --deep -s - "build/HouseOfSounds_artefacts/Release/VST3/House of Sounds.vst3"
+          codesign --force --deep -s - "build/HouseOfSounds_artefacts/Release/AU/House of Sounds.component"
+      - name: pluginval (VST3 and AU, strictness 10)
+        id: pluginval
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pv.zip
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/HouseOfSounds_artefacts/Release/AU/House of Sounds.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --timeout-ms 900000 "build/HouseOfSounds_artefacts/Release/VST3/House of Sounds.vst3" | tee pluginval_vst3.txt
+          grep -q "SUCCESS" pluginval_vst3.txt
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --timeout-ms 900000 ~/Library/Audio/Plug-Ins/Components/"House of Sounds.component" | tee pluginval_au.txt
+          grep -q "SUCCESS" pluginval_au.txt
+      - name: auval (Apple's Audio Unit validator)
+        id: auval
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          killall -9 AudioComponentRegistrar || true
+          sleep 3
+          auval -v aumu Hosd Ybst | tee auval.txt
+          grep -q "AU VALIDATION SUCCEEDED" auval.txt
+      - name: Package
+        if: always()
+        run: |
+          mkdir -p "dist/House of Sounds"
+          cp -R "build/HouseOfSounds_artefacts/Release/VST3/House of Sounds.vst3" "dist/House of Sounds/"
+          cp -R "build/HouseOfSounds_artefacts/Release/AU/House of Sounds.component" "dist/House of Sounds/"
+          cp packaging/Install_House_of_Sounds.command "dist/House of Sounds/" && chmod +x "dist/House of Sounds/Install_House_of_Sounds.command"
+          cp packaging/README.txt CREDITS.txt "dist/House of Sounds/"
+          cp test_report_mac.txt pluginval_vst3.txt pluginval_au.txt auval.txt "dist/House of Sounds/" 2>/dev/null || true
+          { echo "tests=${{ steps.tests.outcome }} mutation=${{ steps.mutation.outcome }} pluginval=${{ steps.pluginval.outcome }} auval=${{ steps.auval.outcome }}"; } > "dist/House of Sounds/CHECKS.txt"
+          cp "dist/House of Sounds/"*.txt dist/ 2>/dev/null || true
+          cp shots/*.png dist/ 2>/dev/null || true
+          cd dist && zip -qry House_of_Sounds_mac.zip "House of Sounds"
+      - name: Publish logs (public, readable without signing in)
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-report
+          name: CI report (logs of the most recent build)
+          prerelease: true
+          make_latest: false
+          files: |
+            dist/CHECKS.txt
+            dist/test_report_mac.txt
+            dist/pluginval_vst3.txt
+            dist/pluginval_au.txt
+            dist/auval.txt
+            dist/*.png
+      - name: Stop here if any check failed
+        if: steps.tests.outcome != 'success' || steps.mutation.outcome != 'success' || steps.pluginval.outcome != 'success' || steps.auval.outcome != 'success'
+        run: |
+          cat dist/CHECKS.txt
+          exit 1
+      - name: Publish as the "latest" download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: House of Sounds (latest build)
+          prerelease: false
+          make_latest: true
+          files: dist/House_of_Sounds_mac.zip
+          body: "Built and tested on macOS by GitHub Actions from commit ${{ github.sha }}. Install: unzip, double-click Install_House_of_Sounds.command. Test reports are inside the zip."
