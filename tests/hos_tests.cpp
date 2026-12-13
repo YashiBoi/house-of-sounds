@@ -784,13 +784,16 @@ static void t13_perf() {
 // ================================================================= demos (WAV per room)
 static void demos(const char* dir) {
     const auto& L = factoryPresets();
-    for (int room = 0; room < kNumRooms; ++room) {
+    for (int pass = 0; pass < kNumRooms + 1; ++pass) {
+        int room = pass < kNumRooms ? pass : 2; // extra pass: Bouncy Keys again with Soft hit at 70
+        float soft = pass < kNumRooms ? 0.f : 0.7f;
         std::vector<float> all;
         juce::String list;
         double t = 0;
         for (int i = 0; i < (int) L.size(); ++i) {
             if (L[(size_t) i].room != room) continue;
             Engine e; e.prepare(44100); attach(e); setPreset(e, i);
+            e.p[softHit] = std::max(e.p[softHit], soft);
             e.setTransport(124, 0, true);
             std::vector<Ev> ev;
             if (isBass(i)) { // 2 bars of a house bassline at 124 BPM
@@ -813,13 +816,14 @@ static void demos(const char* dir) {
             list << juce::String::formatted("%d:%02d  ", mm, ss) << L[(size_t) i].name << "\n";
             t += len;
         }
-        juce::File f = juce::File(dir).getChildFile(juce::String(room + 1) + " " + kRooms[room] + ".wav");
+        juce::String base = juce::String(room + 1) + " " + kRooms[room] + (soft > 0 ? " (Soft hit 70)" : "");
+        juce::File f = juce::File(dir).getChildFile(base + ".wav");
         f.deleteFile();
         juce::WavAudioFormat wav;
         std::unique_ptr<juce::OutputStream> os(new juce::FileOutputStream(f));
         std::unique_ptr<juce::AudioFormatWriter> w(wav.createWriterFor(os.get(), 44100, 2, 24, {}, 0));
         if (w) { os.release(); juce::AudioBuffer<float> b(2, (int) (all.size() / 2)); for (int s = 0; s < b.getNumSamples(); ++s) { b.setSample(0, s, all[(size_t) s * 2]); b.setSample(1, s, all[(size_t) s * 2 + 1]); } w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); }
-        juce::File(dir).getChildFile(juce::String(room + 1) + " " + kRooms[room] + " - timestamps.txt").replaceWithText(list);
+        juce::File(dir).getChildFile(base + " - timestamps.txt").replaceWithText(list);
         std::printf("  wrote %s\n", f.getFullPathName().toRawUTF8());
     }
 }
