@@ -884,6 +884,12 @@ void HouseFacade::resized() {
 
 }
 
+juce::String fitText(const juce::Font& f, juce::String s, float maxW) {
+    if (juce::GlyphArrangement::getStringWidth(f, s) <= maxW) return s;
+    while (s.isNotEmpty() && juce::GlyphArrangement::getStringWidth(f, s + "...") > maxW) s = s.dropLastCharacters(1); // always shrinks
+    return s.isEmpty() ? juce::String() : s.trimEnd() + "...";
+}
+
 // The static picture of the house (sky, moon, shingled roof, brick walls, stone sill lines) is drawn once at 2x
 // and reused; only the living parts (sign, meter, smoke, fog, vine, light spill) are drawn every frame.
 static juce::Image makeBackdrop() {
@@ -1017,7 +1023,7 @@ void HouseFacade::paint(juce::Graphics& g) {
                      : (proc.pianoLoading() ? juce::String("Loading piano samples...") : juce::String(pd.hint));
     auto hf = look.text(13.f);
     int hx = (int) std::round(102.f + nameW + 14.f), maxW = undoB.getX() - 10 - hx;
-    while (sub.isNotEmpty() && juce::GlyphArrangement::getStringWidth(hf, sub) > (float) maxW) sub = sub.dropLastCharacters(2).trimEnd() + "...";
+    sub = fitText(hf, sub, (float) maxW);
     g.setColour(proc.samplesMissing() ? ui::warn : ui::dim); g.setFont(hf);
     if (maxW > 40) g.drawSingleLineText(sub, hx, base);
     // fog rolls along the ground with Space

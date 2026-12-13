@@ -19,6 +19,9 @@ const juce::Colour plan   { 0xff17324f };
 constexpr int W = 1000, H = 700;
 }
 
+// shortens a string to fit maxW px, ending in "..."; never loops forever (pluginval Editor Automation hang, v0.2.1)
+juce::String fitText(const juce::Font& f, juce::String s, float maxW);
+
 class HouseLook : public juce::LookAndFeel_V4 {
 public:
     HouseLook();

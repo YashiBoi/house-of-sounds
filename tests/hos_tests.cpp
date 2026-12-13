@@ -584,6 +584,13 @@ struct TestAccess {
 };
 
 static void t11_editor(const char* snapDir) {
+    { // text fitting must terminate and fit for any width, including 0 and negative
+        HouseLook lk; auto f = lk.text(13.f);
+        for (float w : { -10.f, 0.f, 5.f, 30.f, 120.f, 2000.f }) {
+            auto r = fitText(f, "Bright, thin, compressed. M1-style stab.", w);
+            CHECK(r.isEmpty() || juce::GlyphArrangement::getStringWidth(f, r) <= std::max(w, juce::GlyphArrangement::getStringWidth(f, "...")) + 0.5f, "fitText(%.0f) overflows: %s", w, r.toRawUTF8());
+        }
+    }
     std::printf("T11 editor: opens, scales 75-200%%, rooms, tags, favorites, blueprint, closes\n");
     HouseProcessor p; p.prepareToPlay(44100, 512);
     std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
