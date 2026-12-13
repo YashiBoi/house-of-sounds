@@ -79,14 +79,18 @@ namespace hos {
     X(bassMono, "Bass Mono",       0, 1, 1, 3, "EQ") \
     X(width,    "Width",           0, 1.5f, 1, 0, "EQ") \
     X(gain,     "Preset Gain",     -24, 12, 0, 0, "EQ") \
-    X(mTone,    "TONE",            0, 1, 0, 0, "MACRO") \
-    X(mWarmth,  "WARMTH",          0, 1, 0, 0, "MACRO") \
-    X(mWobble,  "WOBBLE",          0, 1, 0, 0, "MACRO") \
-    X(mPump,    "PUMP",            0, 1, 0, 0, "MACRO") \
-    X(mSpace,   "SPACE",           0, 1, 0, 0, "MACRO") \
-    X(mDrive,   "DRIVE",           0, 1, 0, 0, "MACRO") \
+    X(mTone,    "Tone",            -1, 1, 0, 0, "MACRO") \
+    X(mWarmth,  "Warmth",          -1, 1, 0, 0, "MACRO") \
+    X(mWobble,  "Wobble",          -1, 1, 0, 0, "MACRO") \
+    X(mPump,    "Pump",            -1, 1, 0, 0, "MACRO") \
+    X(mSpace,   "Space",           -1, 1, 0, 0, "MACRO") \
+    X(mDrive,   "Drive",           -1, 1, 0, 0, "MACRO") \
+    X(mAge,     "Age",             0, 1, 0, 0, "MACRO") \
+    X(softHit,  "Soft Hit",        0, 1, 0, 0, "MACRO") \
+    X(roomSpace, "Room Sound",     0, 7, 0, 4, "PLAY") \
     X(volume,   "Volume",          -24, 6, 0, 0, "GLOBAL")
 
+constexpr int kNumMacros = 8; // mTone..softHit are contiguous
 enum ParamId {
 #define X(id, label, mn, mx, df, kind, grp) id,
     HOS_PARAMS
@@ -115,6 +119,7 @@ inline const char* const* choiceNames(int i, int& n) {
     static const char* ch[] = { "Off", "I", "II", "I+II" };
     static const char* pd[] = { "1/4", "1/8" };
     static const char* dd[] = { "1/16", "1/8", "1/8 dot", "1/4" };
+    static const char* rooms[] = { "Living Room", "Piano House", "Bouncy Keys", "Studio", "Chill Keys", "Shaky Keys", "Organs & Chords", "Basement" };
     switch (i) {
         case smpInst: n = 6; return inst;
         case o1Wave: case o2Wave: n = 6; return wave;
@@ -122,6 +127,7 @@ inline const char* const* choiceNames(int i, int& n) {
         case tremDiv: case fWobDiv: n = 6; return div;
         case chMode: n = 4; return ch;
         case pumpDiv: n = 2; return pd;
+        case roomSpace: n = 8; return rooms;
         case dlDiv: n = 4; return dd;
         default: n = 0; return nullptr;
     }

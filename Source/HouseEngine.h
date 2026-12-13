@@ -30,7 +30,7 @@ inline float ftanh(float x) { x = x < -3.f ? -3.f : (x > 3.f ? 3.f : x); return 
 // ---- sample data (filled by the loader, read-only for the engine) ---------------------------
 struct SampleRegion {
     int lokey = 0, hikey = 127, lovel = 1, hivel = 127, root = 60;
-    float tune = 0, gain = 1; // tune in cents, gain linear
+    float tune = 0, gain = 1, rms = 0.1f; // tune in cents, gain linear, rms of the first 0.3 s (Soft Hit level match)
     const int16_t* data = nullptr; int len = 0; double rate = 44100.0;
 };
 struct SamplePack {
@@ -158,7 +158,7 @@ struct Adsr {
     }
 };
 
-struct Player { const SampleRegion* r = nullptr; double pos = 0, inc = 0; };
+struct Player { const SampleRegion* r = nullptr; double pos = 0, inc = 0; float comp = 1; };
 
 struct Voice {
     bool active = false, held = false, sustained = false;
@@ -172,9 +172,25 @@ struct Voice {
     Svf fa, fb;
     Biquad acidHp;
     AdaaTanh drv;
-    float cutSm = -1, fcur = 1000, airLp1 = 0, airLp2 = 0, panL = 1, panR = 1;
+    float cutSm = -1, fcur = 1000, airLp1 = 0, airLp2 = 0, panL = 1, panR = 1, softG = 1;
     Rng rng;
 };
+
+// Each room is an acoustic space (Rooms as acoustic spaces): a little tone, weight, glue and air of its own.
+struct RoomFx { float tilt, shelf, comp, verb, size, width, sat; };
+inline const RoomFx& roomFx(int r) {
+    static const RoomFx t[8] = {
+        { -0.10f, 1.0f, 0.00f, 0.06f, 0.20f, 1.00f, 0.00f }, // Living Room: warm, dry room
+        {  0.12f, 0.0f, 0.15f, 0.07f, 0.35f, 1.00f, 0.00f }, // Piano House: bright 90s plate
+        {  0.05f, 0.0f, 0.20f, 0.04f, 0.15f, 1.00f, 0.00f }, // Bouncy Keys: tight and punchy
+        {  0.00f, 0.0f, 0.00f, 0.05f, 0.25f, 1.25f, 0.00f }, // Studio: clean and wide
+        { -0.20f, 0.5f, 0.00f, 0.12f, 0.50f, 1.10f, 0.00f }, // Chill Keys: soft and roomy
+        { -0.10f, 0.0f, 0.00f, 0.06f, 0.30f, 1.00f, 0.12f }, // Shaky Keys: tape-warm
+        {  0.00f, 0.0f, 0.00f, 0.12f, 0.70f, 1.10f, 0.00f }, // Organs & Chords: hall
+        { -0.15f, 2.5f, 0.35f, 0.05f, 0.15f, 0.90f, 0.15f }, // Basement: dark, compressed club
+    };
+    return t[r < 0 ? 0 : (r > 7 ? 7 : r)];
+}
 
 class Engine {
 public:
@@ -201,6 +217,7 @@ public:
         for (int i = 0; i < 8; ++i) { rvLen[i] = (int) (base[i] * sr / 44100.f * 1.5f); rvBuf[i].assign((size_t) rvLen[i] + 8, 0.f); rvIdx[i] = 0; rvLp[i] = 0; }
         preBuf.assign((size_t) (sr * 0.012f) + 2, 0.f); preW = 0;
         activityDecay = std::exp(-1.f / (0.5f * sr));
+        softRec = std::exp(-1.f / (0.025f * sr));
         airC1 = std::exp(-kTwoPi * 2000.f / sr); airC2 = std::exp(-kTwoPi * 4000.f / sr);
         cTilt = std::exp(-kTwoPi * 900.f / sr); cAtt = std::exp(-1.f / (0.015f * sr)); cRel = std::exp(-1.f / (0.12f * sr));
         cDl = std::exp(-kTwoPi * 4000.f / sr); cSide = std::exp(-kTwoPi * 120.f / sr); // crackle fades 0.5 s after the last note ends
@@ -271,6 +288,8 @@ public:
     }
     int activeVoices() const { int n = 0; for (auto& v : voices) n += v.active ? 1 : 0; return n; }
     float pumpGainNow() const { return pumpG; }
+    float wobbleNow() const { return pitchWob; }
+    double beatNow() const { return ppq; }
 
     // ---- render ------------------------------------------------------------------------------
     void render(float* outL, float* outR, int n) {
@@ -297,9 +316,10 @@ private:
     std::vector<int> held;
     int ctlLeft = 0;
     // smoothed macros + derived values (control rate)
-    float mc[6] = {}, wowPh = 0, flutPh = 0, wowDrift = 0, pitchWob = 0, cutMul = 1, fWobOct = 0;
+    float mc[kNumMacros] = {}, wowPh = 0, flutPh = 0, wowDrift = 0, pitchWob = 0, cutMul = 1, fWobOct = 0;
     float voiceDrive = 0, busSat = 0, chorusMix = 0, tremDepth = 0, panDepth = 0, pumpDepth = 0, rvSend = 0, dlSend = 0, toneT = 0, warmT = 0;
     int chorusModeNow = 0;
+    float softRec = 0.999f, compAmt = 0, lofiAmt = 0, crackleAmt = 0, roomWidth = 1, rvSizeNow = 0.67f; bool tiltOn = false;
     float airC1 = 0, airC2 = 0, activityDecay = 0.99998f, cTilt = 0, tiltGh = 1, tiltGl = 1, cLofi = 0, cAtt = 0, cRel = 0, compMakeup = 1, cDl = 0, cSide = 0, rvG[8] = {};
     float tremG = 1, panV = 0, pumpG = 1, tineC = 0.9996f, activity = 0, outGain = 1;
     Rng busRng { 77 };
@@ -322,6 +342,7 @@ private:
         if (!(p[mono] > 0.5f && wasActive)) v.curPitch = (float) note;
         v.accentAmt = (velRaw >= 100) ? p[accent] : 0.f;
         v.blipV = p[blip]; v.hammerV = 1.f;
+        v.softG = 1.f - 0.6f * p[softHit]; // the hit comes in lighter and recovers over ~25 ms: the note itself keeps its level
         v.rng = Rng((uint32_t) (note * 7919 + (int) v.age));
         // sample players
         int inst = (int) p[smpInst];
@@ -329,8 +350,12 @@ private:
         for (int k = 0; k < 2; ++k) {
             v.pl[k].r = nullptr;
             if (!pk) continue;
-            int key = note + (k == 1 ? (int) p[s2Semi] : 0);
-            v.pl[k].r = pk->find(std::clamp(key, 0, 127), velRaw);
+            int key = std::clamp(note + (k == 1 ? (int) p[s2Semi] : 0), 0, 127);
+            // Soft Hit: play a softer recording of the note at the loudness of the one you played
+            int velSel = std::max(1, velRaw - (int) std::lround(60.f * p[softHit]));
+            const SampleRegion* hard = pk->find(key, velRaw);
+            v.pl[k].r = velSel == velRaw ? hard : pk->find(key, velSel);
+            v.pl[k].comp = (hard && v.pl[k].r && v.pl[k].r != hard) ? clampf(hard->rms / std::max(1e-4f, v.pl[k].r->rms), 1.f, 12.f) : 1.f;
             v.pl[k].pos = 0;
         }
         // synth phases: random start for unison so stacks do not phase-cancel
@@ -358,11 +383,15 @@ private:
     void controlTick() {
         for (int i : kSmoothed) lv[i] += (p[i] - lv[i]) * 0.25f; // ~5 ms at 44.1 kHz
         const float a = 0.02f; // macro smoothing per control block
-        for (int i = 0; i < 6; ++i) mc[i] += (p[mTone + i] - mc[i]) * a * 4.f;
-        float tone = mc[0], warm = mc[1], wob = mc[2], pmp = mc[3], spc = mc[4], drv = mc[5];
+        for (int i = 0; i < kNumMacros; ++i) mc[i] += (p[mTone + i] - mc[i]) * a * 4.f;
+        // Bipolar knobs: 0 = the sound as designed; left takes away what the preset has, right adds.
+        float tone = mc[0], warm = mc[1], wob = mc[2], pmp = mc[3], spc = mc[4], drv = mc[5], age = mc[6];
+        auto less = [](float x) { return 1.f - std::max(0.f, -x); };
+        auto more = [](float x) { return std::max(0.f, x); };
+        const RoomFx& rf = roomFx((int) p[roomSpace]);
         float dt = kCtl / sr;
-        // wobble: tape wow (slow, drifting) + flutter
-        float wowC = p[wow] + 8.f * wob, flC = p[flutter] + 1.5f * wob;
+        // wobble: tape wow (slow, drifting) + flutter; Age adds tape wear
+        float wowC = p[wow] * less(wob) + 8.f * more(wob) + 6.f * age, flC = p[flutter] * less(wob) + 1.5f * more(wob) + 2.f * age;
         wowDrift += (busRng.bip() * 0.3f - wowDrift) * 0.002f;
         wowPh += (0.55f + wowDrift) * dt; if (wowPh >= 1.f) wowPh -= 1.f;
         flutPh += 7.f * dt; if (flutPh >= 1.f) flutPh -= 1.f;
@@ -370,15 +399,15 @@ private:
         // tempo-synced LFOs
         double tb = divBeats((int) p[tremDiv]);
         float tph = (float) std::fmod(ppq / tb, 1.0);
-        tremDepth = clampf(p[trem] + 0.3f * wob, 0.f, 1.f);
+        tremDepth = clampf(p[trem] * less(wob) + 0.3f * more(wob), 0.f, 1.f);
         tremG = 1.f - tremDepth * 0.5f * (1.f - std::cos(kTwoPi * tph));
-        panDepth = clampf(p[autoPan] + 0.35f * wob, 0.f, 1.f);
+        panDepth = clampf(p[autoPan] * less(wob) + 0.35f * more(wob), 0.f, 1.f);
         panV = panDepth * std::sin(kTwoPi * (float) std::fmod(ppq / 4.0, 1.0)); // one bar
         double wb = divBeats((int) p[fWobDiv]);
         float wph = (float) std::fmod(ppq / wb, 1.0);
         fWobOct = p[fWob] * 3.f * (0.5f - 0.5f * std::cos(kTwoPi * wph)); // 0..3 octaves up
         // pump: sidechain-style duck, deepest on the beat, recovers over ~60% of the division
-        pumpDepth = clampf(p[pump] + pmp, 0.f, 1.f);
+        pumpDepth = clampf(p[pump] * less(pmp) + more(pmp), 0.f, 1.f);
         double pb = p[pumpDiv] > 0.5f ? 0.5 : 1.0;
         float pph = (float) std::fmod(ppq / pb, 1.0);
         float rec = clampf(pph / 0.6f, 0.f, 1.f); rec = rec * rec * (3.f - 2.f * rec);
@@ -386,25 +415,35 @@ private:
         pumpG += (target - pumpG) * (target < pumpG ? 0.6f : 0.35f);
         // macro-derived amounts
         cutMul = std::exp2(2.5f * tone - 1.5f * warm);
-        voiceDrive = clampf(p[vDrive] + 0.6f * drv, 0.f, 1.f);
-        busSat = clampf(p[sat] + 0.4f * drv + 0.25f * warm, 0.f, 1.f);
+        voiceDrive = clampf(p[vDrive] * less(drv) + 0.6f * more(drv), 0.f, 1.f);
+        busSat = clampf(p[sat] * less(drv) + 0.4f * more(drv) + 0.25f * more(warm) + 0.2f * age + rf.sat, 0.f, 1.f);
         chorusModeNow = (int) p[chMode];
-        chorusMix = chorusModeNow ? clampf(p[chMix] + 0.4f * wob, 0.f, 1.f) : clampf(0.4f * wob, 0.f, 1.f);
+        chorusMix = chorusModeNow ? clampf(p[chMix] * less(wob) + 0.4f * more(wob), 0.f, 1.f) : clampf(0.4f * more(wob), 0.f, 1.f);
         if (!chorusModeNow && wob > 0.001f) chorusModeNow = 1;
-        rvSend = clampf(p[rvMix] + 0.45f * std::pow(spc, 1.3f), 0.f, 1.f);
-        dlSend = clampf(p[dlMix] + 0.2f * std::pow(spc, 1.3f), 0.f, 1.f);
+        bool roomVerb = p[rvMix] < 0.02f;
+        rvSend = clampf((p[rvMix] + (roomVerb ? rf.verb : 0.f)) * less(spc) + 0.45f * std::pow(more(spc), 1.3f), 0.f, 1.f);
+        dlSend = clampf(p[dlMix] * less(spc) + 0.2f * std::pow(more(spc), 1.3f), 0.f, 1.f);
+        compAmt = clampf(p[comp] + rf.comp, 0.f, 1.f);
+        lofiAmt = clampf(p[lofi] + 0.45f * age, 0.f, 1.f);
+        crackleAmt = clampf(p[crackle] + 0.5f * age, 0.f, 1.f);
+        roomWidth = rf.width;
         toneT = tone; warmT = warm;
-        tiltGh = dbLin((tone * 0.8f - warm * 0.6f) * 6.f); tiltGl = dbLin(-(tone * 0.8f - warm * 0.6f) * 2.f);
-        cLofi = std::exp(-kTwoPi * (12000.f - 8000.f * p[lofi]) / sr);
-        compMakeup = dbLin(4.f * p[comp]);
-        { float size = 0.45f + 0.55f * p[rvSize], rt = 0.4f + 4.f * p[rvSize] * p[rvSize];
+        float tilt = tone * 0.8f - warm * 0.6f + rf.tilt;
+        tiltOn = std::fabs(tilt) > 1e-4f;
+        tiltGh = dbLin(tilt * 6.f); tiltGl = dbLin(-tilt * 2.f);
+        cLofi = std::exp(-kTwoPi * (12000.f - 8000.f * lofiAmt) / sr);
+        compMakeup = dbLin(4.f * compAmt);
+        { float rsz = roomVerb ? rf.size : p[rvSize];
+          float size = 0.45f + 0.55f * rsz, rt = 0.4f + 4.f * rsz * rsz;
+          rvSizeNow = size;
           for (int i = 0; i < 8; ++i) { int len = std::max(10, (int) (rvLen[i] * size)); rvG[i] = std::pow(10.f, -3.f * len / (rt * sr)) * 0.35355f; } }
-        outGain = dbLin(lv[gain] + lv[volume]) * dbLin(-3.f * tone - 1.f * wob - 1.f * drv); // macros brighten/thicken: keep the level steady // macros brighten/thicken; keep the level steady
+        // macros brighten/thicken: keep the level steady
+        outGain = dbLin(lv[gain] + lv[volume]) * dbLin(-3.f * tone - 1.f * more(wob) - 1.f * more(drv) - 1.f * rf.comp);
         // EQ coefficients (cheap enough at control rate)
-        float lc = p[lowCut], hc = std::min(p[highCut], 20000.f) * std::exp2(-1.5f * warm * (p[highCut] > 19000.f ? 1.f : 0.5f));
-        if (warm < 0.001f && p[highCut] >= 19999.f) hc = 20000.f;
+        float lc = p[lowCut], hc = std::min(p[highCut], 20000.f) * std::exp2(-1.5f * more(warm) * (p[highCut] > 19000.f ? 1.f : 0.5f) - 2.f * age);
+        if (warm < 0.001f && age < 0.001f && p[highCut] >= 19999.f) hc = 20000.f;
         float pres = p[presence] + 6.f * tone;
-        float shelf = 4.f * warm;
+        float shelf = 4.f * warm + rf.shelf;
         if (lc != eqLc) { eqLc = lc; eqs[0].setHP(lc, sr); eqs[1].setHP(lc, sr); }
         if (hc != eqHc) { eqHc = hc; eqs[2].setLP(hc, sr); eqs[3].setLP(hc, sr); }
         if (pres != eqPres) { eqPres = pres; eqs[4].setHighShelf(3500.f, sr, pres); eqs[5].setHighShelf(3500.f, sr, pres); }
@@ -452,7 +491,7 @@ private:
         }
         // filter
         float env = v.fenv.v;
-        float envOct = p[fEnv] * 7.f * env * (1.f + 0.8f * v.accentAmt) + v.accentAmt * 1.5f * env;
+        float envOct = (p[fEnv] * 7.f * env * (1.f + 0.8f * v.accentAmt) + v.accentAmt * 1.5f * env) * (1.f - 0.4f * p[softHit]); // Soft hit: a gentler filter blip
         float keyOct = p[fKey] * (pitch - 60.f) / 12.f;
         float velOct = p[fVel] * 2.f * ((v.velRaw / 127.f) - 0.7f);
         float fc = clampf(p[fCut] * cutMul * std::exp2(envOct + keyOct + velOct + fWobOct), 25.f, 20000.f);
@@ -486,7 +525,7 @@ private:
                 float lvl = k == 0 ? lv[smpLevel] : lv[s2Level];
                 if (!pl.r || lvl < 0.0001f) continue;
                 if (pl.pos >= pl.r->len) continue;
-                float x = hermite(pl.r->data, pl.r->len, pl.pos) * pl.r->gain * lvl;
+                float x = hermite(pl.r->data, pl.r->len, pl.pos) * pl.r->gain * pl.comp * lvl;
                 if (k == 0) s += x; else s2 += x;
                 pl.pos += pl.inc;
             }
@@ -523,7 +562,7 @@ private:
         }
         if (lv[fmLevel] > 0.0001f) { // 2-operator FM (DX-style) + decaying high "tine" partial
             float modInc = v.inc1 * p[fmRatio];
-            float idx = p[fmIndex] * 6.f * v.fmEnv * (0.4f + 0.6f * v.vel);
+            float idx = p[fmIndex] * 6.f * v.fmEnv * (0.4f + 0.6f * v.vel) * (1.f - 0.5f * p[softHit]); // Soft hit: less FM bite
             float m = fsin(v.fmPh + p[fmFb] * 0.2387f * v.fmY);
             v.fmY = m;
             v.fmPh += modInc; if (v.fmPh >= 1.f) v.fmPh -= 1.f;
@@ -561,7 +600,8 @@ private:
             float g = 1.f + 5.f * voiceDrive;
             mix = lerpf(mix, v.drv.process(mix * g) / std::sqrt(g), voiceDrive);
         }
-        float gn = a * v.vel * (1.f + 0.35f * v.accentAmt) * 0.45f;
+        if (v.softG < 1.f) v.softG = 1.f - (1.f - v.softG) * softRec;
+        float gn = a * v.vel * v.softG * (1.f + 0.35f * v.accentAmt) * 0.45f;
         if (split && s2 != 0.f) { L += (mix * v.panL * 0.9f + s2 * 0.45f) * gn; R += (mix * v.panR * 0.9f + s2 * 1.35f) * gn; }
         else { L += mix * v.panL * gn; R += mix * v.panR * gn; }
     }
@@ -582,19 +622,18 @@ private:
 
     void busSample(float& L, float& R) {
         // tone tilt (TONE brightens, WARMTH darkens) around 900 Hz
-        float tilt = toneT * 0.8f - warmT * 0.6f;
-        if (std::fabs(tilt) > 1e-4f) {
+        if (tiltOn) {
             float a = cTilt, gh = tiltGh, gl = tiltGl;
             tiltLp[0] = L + (tiltLp[0] - L) * a; tiltLp[1] = R + (tiltLp[1] - R) * a;
             L = tiltLp[0] * gl + (L - tiltLp[0]) * gh; R = tiltLp[1] * gl + (R - tiltLp[1]) * gh;
         } else { tiltLp[0] = L; tiltLp[1] = R; }
-        if (eqShelf > 0.001f) { L = eqs[6].tick(L); R = eqs[7].tick(R); }
+        if (std::fabs(eqShelf) > 0.001f) { L = eqs[6].tick(L); R = eqs[7].tick(R); }
         // punch compressor: before the effects, 15 ms attack lets the hammer/transient through
-        if (p[comp] > 0.001f) {
+        if (compAmt > 0.001f) {
             float x = std::max(std::fabs(L), std::fabs(R));
             float att = cAtt, rel = cRel;
             compEnv = x > compEnv ? x + (compEnv - x) * att : x + (compEnv - x) * rel;
-            float th = 0.1f, ratio = 1.f + 3.f * p[comp];
+            float th = 0.1f, ratio = 1.f + 3.f * compAmt;
             float g = compEnv > th ? std::pow(compEnv / th, 1.f / ratio - 1.f) : 1.f;
             g *= compMakeup;
             L *= g; R *= g;
@@ -618,17 +657,17 @@ private:
             float d = 1.f + 4.f * busSat, c = 1.f / (1.f + 1.5f * busSat);
             L = lerpf(L, satL.process(L * d) * c, busSat); R = lerpf(R, satR.process(R * d) * c, busSat);
         }
-        if (p[lofi] > 0.001f) {
-            float lf = p[lofi];
+        if (lofiAmt > 0.001f) {
+            float lf = lofiAmt;
             int hold = 1 + (int) (lf * 3.f);
             if (++crushCnt >= hold) { crushCnt = 0; float q = std::exp2(14.f - 7.f * lf); crushHold[0] = std::round(L * q) / q; crushHold[1] = std::round(R * q) / q; }
             float a = cLofi;
             lofiLp[0] = crushHold[0] + (lofiLp[0] - crushHold[0]) * a; lofiLp[1] = crushHold[1] + (lofiLp[1] - crushHold[1]) * a;
             L = lerpf(L, lofiLp[0], lf); R = lerpf(R, lofiLp[1], lf);
         }
-        if (p[crackle] > 0.001f) { // sparse soft clicks: a seasoning, never hiss
+        if (crackleAmt > 0.001f) { // sparse soft clicks: a seasoning, never hiss
             float c = 0.f;
-            if (activity > 0.01f && busRng.uni() < p[crackle] * 0.0008f) c = busRng.bip() * 0.05f * p[crackle] * activity;
+            if (activity > 0.01f && busRng.uni() < crackleAmt * 0.0008f) c = busRng.bip() * 0.05f * crackleAmt * activity;
             crackLp = c + (crackLp - c) * 0.6f;
             L += crackLp; R += crackLp;
         }
@@ -649,7 +688,7 @@ private:
         if (rvSend > 0.001f) {
             float in = 0.5f * (L + R);
             preBuf[(size_t) preW] = in; float pre = preBuf[(size_t) ((preW + 1) % (int) preBuf.size())]; preW = (preW + 1) % (int) preBuf.size();
-            float size = 0.45f + 0.55f * p[rvSize], damp = 0.35f;
+            float size = rvSizeNow, damp = 0.35f;
             float o[8];
             for (int i = 0; i < 8; ++i) { int len = std::max(10, (int) (rvLen[i] * size)); int r_ = rvIdx[i] - len; if (r_ < 0) r_ += (int) rvBuf[i].size(); o[i] = rvBuf[i][(size_t) r_]; }
             float h[8];
@@ -673,7 +712,7 @@ private:
         if (eqHc < 19999.f) { L = eqs[2].tick(L); R = eqs[3].tick(R); }
         if (std::fabs(eqPres) > 0.01f) { L = eqs[4].tick(L); R = eqs[5].tick(R); }
         // width + bass mono (side channel high-passed at 120 Hz)
-        float m = 0.5f * (L + R), s = 0.5f * (L - R) * lv[width];
+        float m = 0.5f * (L + R), s = 0.5f * (L - R) * lv[width] * roomWidth;
         if (p[bassMono] > 0.5f) { float a = cSide; sideLp = s + (sideLp - s) * a; s -= sideLp; }
         float g = outGain;
         L = (m + s) * g; R = (m - s) * g;

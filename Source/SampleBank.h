@@ -111,7 +111,14 @@ private:
             regionFile.push_back(idx);
             pk->regions.push_back(r);
         }
-        for (size_t i = 0; i < pk->regions.size(); ++i) pk->regions[i].data = pk->pcm[(size_t) regionFile[i]].data(); // vectors no longer move
+        for (size_t i = 0; i < pk->regions.size(); ++i) {
+            auto& r = pk->regions[i];
+            r.data = pk->pcm[(size_t) regionFile[i]].data(); // vectors no longer move
+            // level of the note's body (0.1-0.4 s), not its hammer: Soft Hit matches bodies across velocity layers
+            int a0 = std::min(r.len, (int) (0.1 * r.rate)), n = std::min(r.len, (int) (0.4 * r.rate)); double acc = 0;
+            for (int k = a0; k < n; ++k) { double x = r.data[k] / 32768.0; acc += x * x; }
+            r.rms = (float) std::sqrt(acc / std::max(1, n - a0)) * r.gain + 1e-6f;
+        }
         regionFile.clear(); rates.clear();
         if (pk->regions.empty()) return nullptr;
         return pk;

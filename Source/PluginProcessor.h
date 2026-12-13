@@ -5,6 +5,7 @@
 #include "Presets.h"
 #include "PresetGains.h"
 #include "SampleBank.h"
+#include "Chords.h"
 
 class HouseProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener,
                        private juce::AsyncUpdater, private juce::Timer {
@@ -37,8 +38,27 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     void loadFactoryPreset(int index);
     void surprise(); // new variation of the current sound
-    bool undoSurprise(); // back to the sound before the last Surprise
+    bool undo(); // back to the sound before the last Surprise / A-B / morph step
+    bool redo();
     bool canUndo() const { return !history.empty(); }
+    bool canRedo() const { return !future.empty(); }
+    // A/B compare: two working copies of the sound
+    void toggleAB(); int abSlot = 0;
+    // Floor-plan morphing: each of the 8 rooms holds one sound; a point on the plan blends the nearest rooms
+    std::array<int, 8> morphPreset {};
+    float morphX = 0.125f, morphY = 0.25f;
+    void setMorphPoint(float x, float y); // 0..1 across the plan
+    static void morphWeights(float x, float y, float w[8]);
+    // Chord door preview: plays the chosen progression + groove inside the plugin
+    void startPreview(int prog, int groove, int key); void stopPreview();
+    bool previewing() const { return previewOn.load(); }
+    // Key detection from what you play
+    hos::KeyGuess guessKey() const;
+    void clearKeyMemory() { for (auto& a : pcWeight) a.store(0.f); }
+    // live values for the house meter
+    std::atomic<float> meterPump { 1.f }, meterWobble { 0.f }; std::atomic<int> meterVoices { 0 }; std::atomic<double> meterBeat { 0.0 };
+    // browser state the window restores when it reopens
+    int uiRoom = 0, uiTags = 0, uiScroll = 0; bool uiFav = false, uiMine = false; juce::String uiSearch;
     bool saveUserPreset(const juce::String& name);
     bool loadUserPreset(const juce::File& f);
     juce::Array<juce::File> userPresets() const;
@@ -69,7 +89,14 @@ private:
     std::atomic<bool> applyingPreset { false }, uiDirty { false };
     void notifyUi();
     juce::Random rng;
-    std::vector<std::vector<float>> history; std::vector<juce::String> historyNames;
+    struct Snap { std::vector<float> v; juce::String name; int preset; };
+    std::vector<Snap> history, future;
+    Snap snapNow();
+    void applySnap(const Snap&);
+    void pushUndo() { history.push_back(snapNow()); future.clear(); if (history.size() > 30) history.erase(history.begin()); }
+    Snap ab[2]; bool abUsed[2] {};
+    std::vector<hos::ChordNote> previewNotes; std::atomic<bool> previewOn { false }, previewStopReq { false }; double previewBeat = 0; std::vector<int> previewHeld;
+    std::array<std::atomic<float>, 12> pcWeight {};
     void parameterChanged(const juce::String& id, float v) override;
     void handleAsyncUpdate() override;
     void timerCallback() override { syncPacks(); }

@@ -12,7 +12,7 @@ const juce::Colour night  { 0xff12151c };
 const juce::Colour brick  { 0xff2b2521 };
 const juce::Colour line   { 0xff463c34 };
 const juce::Colour ink    { 0xfff0e6d2 };
-const juce::Colour dim    { 0xff9a8f80 };
+const juce::Colour dim    { 0xffb0a594 }; // 6.2:1 on brick, 7.5:1 on night (WCAG AA)
 const juce::Colour lamp   { 0xffffb347 };
 const juce::Colour warn   { 0xffe5484d };
 const juce::Colour plan   { 0xff17324f };
@@ -48,6 +48,7 @@ public:
     void mouseUp(const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onClick) onClick(roomIndex); }
     std::function<void(int)> onClick;
     int roomIndex; bool selected = false, hasMatches = true; float glow = 0;
+    int dancers = 0; float beat = 0; // dancers in the lit window: one per sounding note, bobbing to the tempo
 private:
     HouseLook& look;
 };
@@ -64,17 +65,24 @@ public:
     std::function<void()> onFilterChanged;
     std::vector<int> items;
     juce::ListBox list { "Presets", this };
+    juce::TextEditor search;
+    bool global() const { return favOnly || mineOnly || tagMask != 0 || search.getText().trim().isNotEmpty(); }
+    void syncChips();
+    void saveUiState();
 private:
     HouseProcessor& proc; HouseLook& look;
     juce::OwnedArray<juce::TextButton> chips;
+    bool loadingFromSelection = false, refreshing = false;
     int getNumRows() override { return (int) items.size(); }
     void paintListBoxItem(int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
-    void returnKeyPressed(int row) override { if (row >= 0 && row < (int) items.size()) { int i = items[(size_t) row]; if (i >= 0) proc.loadFactoryPreset(i); else proc.loadUserPreset(mine[-i - 1]); } }
+    void selectedRowsChanged(int lastRow) override;
+    void returnKeyPressed(int row) override { loadRow(row); }
+    void loadRow(int row);
     juce::String getNameForRow(int row) override;
 };
 
-class FrontDoor : public juce::Component, public juce::SettableTooltipClient {
+class FrontDoor : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
     FrontDoor(HouseProcessor& p, HouseLook& l);
     void paint(juce::Graphics&) override;
@@ -82,26 +90,42 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseEnter(const juce::MouseEvent&) override { hover = true; repaint(); }
     void mouseExit(const juce::MouseEvent&) override { hover = false; repaint(); }
-    static juce::File writeChordsMidi(int progression, int key, double bpm); // public for tests
-    juce::ComboBox prog, key;
+    static juce::File writeChordsMidi(int progression, int groove, int key, double bpm); // public for tests
+    juce::ComboBox prog, groove, key;
+    juce::TextButton playB { "Play" }, bellB { "Find key" };
+    std::vector<int> highlightNotes() const; // the first chord, shown on the keyboard
+    std::function<void()> onChordsChanged;
+    void updateKeyNames();
 private:
     HouseProcessor& proc; HouseLook& look;
     bool hover = false, dragging = false;
     juce::Rectangle<int> doorArea, namesArea;
+    juce::String bellNote;
+    void timerCallback() override;
+};
+
+class HouseKeys : public juce::MidiKeyboardComponent {
 public:
-    static juce::StringArray chordNames(int progression, int key);
+    using MidiKeyboardComponent::MidiKeyboardComponent;
+    std::vector<int> marked; // notes of the selected chord
+    void drawWhiteNote(int note, juce::Graphics&, juce::Rectangle<float> area, bool isDown, bool isOver, juce::Colour lineColour, juce::Colour textColour) override;
+    void drawBlackNote(int note, juce::Graphics&, juce::Rectangle<float> area, bool isDown, bool isOver, juce::Colour noteFillColour) override;
 };
 
 class Basement : public juce::Component {
+    friend struct TestAccess;
 public:
     Basement(HouseProcessor& p, HouseLook& l);
     void paint(juce::Graphics&) override;
     void resized() override;
+    HouseKeys keys;
 private:
     HouseProcessor& proc; HouseLook& look;
-    juce::Slider knobs[6];
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att[6];
-    juce::MidiKeyboardComponent keys;
+    static constexpr int kKnobs = hos::kNumMacros;
+    juce::Slider knobs[kKnobs], vol;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att[kKnobs], volAtt;
+    juce::ComboBox roomBox; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> roomAtt;
+    juce::TextButton octDown { "-" }, octUp { "+" };
 };
 
 class Blueprint : public juce::Component {
@@ -119,6 +143,23 @@ private:
     juce::StringArray groups;
 };
 
+// Floor plan (morphing): the house seen from above. Each room holds one sound; drag the figure to blend.
+class FloorPlan : public juce::Component {
+    friend struct TestAccess;
+public:
+    FloorPlan(HouseProcessor& p, HouseLook& l);
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& e) override { moveTo(e.position); }
+    void mouseDrag(const juce::MouseEvent& e) override { moveTo(e.position); }
+    juce::Rectangle<float> planArea() const { return getLocalBounds().toFloat().reduced(40.f, 0).withTrimmedTop(60.f).withTrimmedBottom(70.f); }
+    void refreshBoxes();
+private:
+    HouseProcessor& proc; HouseLook& look;
+    juce::OwnedArray<juce::ComboBox> boxes;
+    void moveTo(juce::Point<float> pt);
+};
+
 class HouseFacade : public juce::Component, private juce::Timer {
     friend struct TestAccess; // tests click through the UI
 public:
@@ -128,9 +169,10 @@ public:
     void resized() override;
     void presetChanged();
     void tick(); // public so the snapshot tool can step animations
-    juce::TextButton prevB { juce::String::fromUTF8("\u2039") }, nextB { juce::String::fromUTF8("\u203a") }, surpriseB { "Surprise" }, undoB { "Undo" }, saveB { "Save" }, blueprintB { "All settings" };
-    juce::ShapeButton favB { "Favorite", juce::Colours::transparentBlack, juce::Colours::transparentBlack, juce::Colours::transparentBlack };
-    std::function<void(bool)> onBlueprint;
+    juce::TextButton prevB { juce::String::fromUTF8("\u2039") }, nextB { juce::String::fromUTF8("\u203a") }, surpriseB { "Surprise" }, undoB { "Undo" }, redoB { "Redo" },
+                     abB { "A / B" }, saveB { "Save" }, planB { "Floor plan" }, blueprintB { "All settings" };
+    std::function<void(int)> onView; // 1 = all settings, 2 = floor plan
+    bool keyPressed(const juce::KeyPress&) override;
 private:
     HouseProcessor& proc; HouseLook& look;
     juce::OwnedArray<RoomWindow> windows;
@@ -139,10 +181,13 @@ private:
     Basement basement;
     int readPos = 0;
     bool lastLoad = false, lastMissing = false;
-    float meter = 0;
+    float meter = 0, sway = 0, breath = 0;
+    std::vector<juce::Point<float>> smoke;
+    juce::Random fx { 3 };
     void timerCallback() override { tick(); }
     void selectRoom(int r);
     void updateWindows();
+    void step(int d);
 };
 
 class HouseEditor : public juce::AudioProcessorEditor {
@@ -152,14 +197,18 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     HouseFacade& facadeView() { return facade; }
-    void showBlueprint(bool on);
+    FloorPlan& planView() { return plan; }
+    void showView(int v); // 0 house, 1 all settings, 2 floor plan
+    void showBlueprint(bool on) { showView(on ? 1 : 0); }
 private:
     HouseProcessor& proc;
     HouseLook look;
     juce::Component root;
     HouseFacade facade;
-    juce::Viewport planView;
+    juce::Viewport bpView;
     Blueprint blueprint;
+    FloorPlan plan;
     juce::TextButton backB { "Back to the house" };
     juce::TooltipWindow tips { this, 600 };
+    int view = 0;
 };
