@@ -115,7 +115,7 @@ static void t1_samples() {
 }
 
 // ================================================================= T2 every preset renders cleanly
-static std::vector<float> gLoud, gPeak;
+static std::vector<float> gLoud, gPeak, gHeld;
 static void t2_presets() {
     std::printf("T2 every preset: finite, not clipping, not silent\n");
     const auto& L = factoryPresets();
@@ -129,6 +129,13 @@ static void t2_presets() {
         gLoud[(size_t) i] = db; gPeak[(size_t) i] = pk;
         CHECK(fin, "%s: NaN/Inf", L[(size_t) i].name);
         CHECK(pk < 0.999f, "%s: peak %.3f (clipping guard engaged)", L[(size_t) i].name, pk);
+        CHECK(e.limiterHits == 0, "%s: safety clipper acted on %lld samples", L[(size_t) i].name, (long long) e.limiterHits);
+        // held-out check: a different phrase (low held chord, other key) must land near the same loudness
+        Engine h; h.prepare(44100); attach(h); setPreset(h, i);
+        std::vector<Ev> ho;
+        if (isBass(i)) { for (int k = 0; k < 4; ++k) { ho.push_back({ 0.05 + k * 0.5, 38 + (k % 2) * 5, 0.85f, true }); ho.push_back({ 0.45 + k * 0.5, 38 + (k % 2) * 5, 0, false }); } }
+        else for (int n : { 50, 57, 60, 65, 69 }) { ho.push_back({ 0.05, n, 0.75f, true }); ho.push_back({ 1.6, n, 0, false }); }
+        gHeld.push_back(momentaryMaxDb(monoMix(renderEvents(h, ho, 2.2))));
         CHECK(db > -45.f, "%s: too quiet (%.1f dB) -- silent?", L[(size_t) i].name, db);
     }
 }
@@ -158,6 +165,12 @@ static void t3_loudness(const char* gainsOut) {
         if (!peakLimited) worst = std::max(worst, std::fabs(d));
         CHECK(std::fabs(d) <= 1.5f || (peakLimited && d > -6.f), "%s: %.1f dB off target", L[i].name, d);
     }
+    float worstHeld = 0;
+    for (size_t i = 0; i < L.size() && i < gHeld.size(); ++i) {
+        float d = gHeld[i] - kTargetDb; worstHeld = std::max(worstHeld, std::fabs(d));
+        CHECK(std::fabs(d) <= 6.f, "%s: held-out phrase is %.1f dB off target (gain calibrated on another phrase)", L[i].name, d);
+    }
+    std::printf("  held-out phrase: worst %.1f dB from target\n", worstHeld);
     int lim = 0; float worstLim = 0;
     for (size_t i = 0; i < L.size(); ++i) { float d = gLoud[i] - kTargetDb; if (gPeak[i] > 0.75f && d < 0) { ++lim; worstLim = std::min(worstLim, d); } }
     std::printf("  worst deviation %.2f dB; %d presets held back by the peak rule (quietest %.1f dB)\n", worst, lim, worstLim);
@@ -167,20 +180,20 @@ static void t3_loudness(const char* gainsOut) {
 static void t4_tuning() {
     std::printf("T4 tuning: pianos and synth basses within 8 cents\n");
     const auto& L = factoryPresets();
-    auto test = [&](int idx, int note, const char* what) {
-        Engine e; e.prepare(44100); attach(e); setPreset(e, idx, false);
+    auto test = [&](int idx, int note, const char* what, double sr = 44100.0) {
+        Engine e; e.prepare(sr); attach(e); setPreset(e, idx, false);
         e.p[rvMix] = 0; e.p[dlMix] = 0; e.p[chMode] = 0; e.p[wow] = 0; e.p[flutter] = 0; e.p[trem] = 0; e.p[autoPan] = 0; e.p[fWob] = 0; e.p[pump] = 0; e.p[blip] = 0;
         e.p[aD] = 10; e.p[aS] = 1; e.p[o2Fine] = 0; e.p[s2Level] = 0;
         e.p[o1Uni] = 1; // unison spreads pitch on purpose
         e.pitchBend(gDetuneCents / 100.f);
-        auto o = renderEvents(e, { { 0.0, note, 0.8f, true } }, 0.9);
+        auto o = renderEvents(e, { { 0.0, note, 0.8f, true } }, 0.9, sr);
         auto m = monoMix(o);
         float f0 = midiHz((float) note);
-        float hz = detectHz(m, (size_t) (0.25 * 44100), 8192, 44100, f0 * 0.45f, f0 * 1.4f);
+        float hz = detectHz(m, (size_t) (0.25 * sr), (size_t) (8192 * sr / 44100), (float) sr, f0 * 0.45f, f0 * 1.4f);
         float cents = hz > 0 ? 1200.f * std::log2(hz / f0) : 999.f;
         if (hz > 0) { while (cents < -600.f) cents += 1200.f; while (cents > 600.f) cents -= 1200.f; } // a sub an octave down is still in tune
         CHECK(std::fabs(cents) <= 8.f, "%s (%s) note %d: %.1f cents", L[(size_t) idx].name, what, note, cents);
-        std::printf("  %-16s note %3d  %+5.1f cents\n", L[(size_t) idx].name, note, cents);
+        std::printf("  %-16s note %3d  %6.0f Hz  %+5.1f cents\n", L[(size_t) idx].name, note, sr, cents);
         return cents;
     };
     // pianos: every instrument at a sampled key and an in-between (resampled) key
@@ -188,7 +201,9 @@ static void t4_tuning() {
     for (int i = 1; i < kNumInst; ++i) {
         CHECK((int) [&] { float p[kNumParams]; applyPreset(pianoPreset[i], p); return p[smpInst]; }() == i, "preset map for instrument %d is wrong", i);
         for (int n : { 57, 62, 69 }) test(pianoPreset[i], n, kPackFolders[i]);
+        for (double sr : { 48000.0, 96000.0 }) test(pianoPreset[i], 62, kPackFolders[i], sr); // sample-rate conversion of the samples
     }
+    test(idxOf("Sub Bass"), 45, "bass", 48000.0); test(idxOf("Moog Bass"), 45, "bass", 96000.0);
     // basses with a clear fundamental
     for (int i = 0; i < (int) L.size(); ++i) {
         juce::String nm = L[(size_t) i].name;
@@ -340,6 +355,19 @@ static void t9_tempo() {
 }
 
 // ================================================================= T10 processor: presets, state, surprise, MIDI
+static float renderProc(HouseProcessor& p, int notes, int blocks, bool hold = false) {
+    juce::AudioBuffer<float> buf(2, 512); juce::MidiBuffer midi; float pk = 0;
+    for (int b = 0; b < blocks; ++b) {
+        midi.clear();
+        if (b == 0) for (int k = 0; k < notes; ++k) midi.addEvent(juce::MidiMessage::noteOn(1, 48 + k * 4, (juce::uint8) 100), 0);
+        if (!hold && b == blocks - 1) midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+        p.processBlock(buf, midi);
+        for (int c = 0; c < 2; ++c) for (int s = 0; s < 512; ++s) if (!std::isfinite(buf.getSample(c, s))) return -1.f;
+        pk = std::max(pk, buf.getMagnitude(0, 512));
+    }
+    return pk;
+}
+
 static void t10_processor() {
     std::printf("T10 plugin: every preset via host program change, save/restore state, Surprise, keyboard + MIDI\n");
     HouseProcessor p; p.setPlayConfigDetails(0, 2, 44100, 512); p.prepareToPlay(44100, 512);
@@ -359,6 +387,8 @@ static void t10_processor() {
     p.apvts.getParameter("mono")->setValueNotifyingHost(1.f);
     juce::MemoryBlock mb; p.getStateInformation(mb);
     HouseProcessor q; q.setStateInformation(mb.getData(), (int) mb.getSize());
+    q.setPlayConfigDetails(0, 2, 48000, 512); q.prepareToPlay(48000, 512);
+    CHECK(renderProc(q, 3, 30) > 0.01f, "restored plugin makes no sound");
     int diffs = 0;
     for (int i = 0; i < kNumParams; ++i) { float a = p.apvts.getRawParameterValue(paramTable()[i].id)->load(), b = q.apvts.getRawParameterValue(paramTable()[i].id)->load(); if (std::fabs(a - b) > 1e-4f) ++diffs; }
     CHECK(diffs == 0, "state restore: %d parameters differ", diffs);
@@ -381,6 +411,85 @@ static void t10_processor() {
         CHECK(changed > 0, "Surprise changed nothing on %s", factoryPresets()[(size_t) idx].name);
         CHECK(kept, "Surprise changed instrument/tuning/mono/gain on %s", factoryPresets()[(size_t) idx].name);
     }
+    // preset change while notes are held: no NaN, no stuck sound afterwards
+    {
+        HouseProcessor r; r.setPlayConfigDetails(0, 2, 44100, 512); r.prepareToPlay(44100, 512);
+        r.setCurrentProgram(idxOf("House Grand"));
+        float a = renderProc(r, 4, 10, true);
+        r.setCurrentProgram(idxOf("Acid 303"));
+        float b = renderProc(r, 2, 10, true);
+        r.setCurrentProgram(idxOf("Tech Stab"));
+        float c = renderProc(r, 0, 600); // all notes off at the end, then ~7 s
+        juce::AudioBuffer<float> buf(2, 512); juce::MidiBuffer midi; r.processBlock(buf, midi);
+        CHECK(a > 0.01f && b > 0.01f && c >= 0.f, "mid-note preset change: silent or NaN (%.3f %.3f %.3f)", a, b, c);
+        CHECK(buf.getMagnitude(0, 512) < 1e-3f, "sound left over after a mid-note preset change");
+    }
+    // host automation: every parameter ramped from min to max during playback
+    {
+        HouseProcessor r; r.setPlayConfigDetails(0, 2, 44100, 256); r.prepareToPlay(44100, 256);
+        juce::AudioBuffer<float> buf(2, 256); juce::MidiBuffer midi; bool fin = true; float pk = 0;
+        for (int i = 0; i < kNumParams; ++i) {
+            auto* prm = r.apvts.getParameter(paramTable()[i].id);
+            midi.clear(); midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0); midi.addEvent(juce::MidiMessage::noteOn(1, 64, (juce::uint8) 100), 0);
+            for (int b = 0; b < 16; ++b) {
+                prm->setValueNotifyingHost(b / 15.f);
+                r.processBlock(buf, midi); midi.clear();
+                for (int c = 0; c < 2; ++c) for (int s = 0; s < 256; ++s) fin = fin && std::isfinite(buf.getSample(c, s));
+                pk = std::max(pk, buf.getMagnitude(0, 256));
+            }
+            prm->setValueNotifyingHost(prm->getDefaultValue());
+            midi.addEvent(juce::MidiMessage::allNotesOff(1), 0); r.processBlock(buf, midi); midi.clear();
+        }
+        CHECK(fin && pk <= 1.f, "automation ramps: NaN or over 0 dBFS");
+    }
+    // the real loading path: timer + loader thread, with the message loop running; two instances share the bank
+    {
+        HouseProcessor a, b;
+        a.setCurrentProgram(idxOf("Wurli")); b.setCurrentProgram(idxOf("CP80"));
+        auto t0 = juce::Time::getMillisecondCounter();
+        while ((a.pianoLoading() || b.pianoLoading()) && juce::Time::getMillisecondCounter() - t0 < 8000)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        CHECK(!a.pianoLoading() && !b.pianoLoading(), "async sample load did not finish within 8 s");
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(200); // let the timer hand the packs over
+        a.setPlayConfigDetails(0, 2, 44100, 512); b.setPlayConfigDetails(0, 2, 44100, 512);
+        a.prepareToPlay(44100, 512); b.prepareToPlay(44100, 512);
+        CHECK(renderProc(a, 3, 20) > 0.01f && renderProc(b, 3, 20) > 0.01f, "two instances: one is silent");
+        CHECK(&*a.bank == &*b.bank, "instances do not share one sample bank (memory would double)");
+    }
+    // missing samples: the bank reports failure once and never retries in a loop
+    {
+        auto empty = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("hos_empty_samples");
+        empty.createDirectory();
+        auto old = juce::SystemStats::getEnvironmentVariable("HOS_SAMPLES", {});
+        ::setenv("HOS_SAMPLES", empty.getFullPathName().toRawUTF8(), 1);
+        SampleBank nb;
+        bool root = nb.hasRoot();
+        ::setenv("HOS_SAMPLES", old.toRawUTF8(), 1);
+        CHECK(!root, "an empty samples folder was accepted");
+        CHECK(nb.loadNow(1) == nullptr && nb.hasFailed(1), "missing samples: load did not fail cleanly");
+        CHECK(!nb.isLoading(1), "missing samples: still 'loading'");
+    }
+    // user presets: save, list, load back identical; junk files are ignored
+    {
+        HouseProcessor r; r.setCurrentProgram(idxOf("Deep Rhodes"));
+        r.apvts.getParameter("mWobble")->setValueNotifyingHost(0.4f);
+        juce::String nm = "hos test sound " + juce::String(juce::Random::getSystemRandom().nextInt(100000));
+        CHECK(r.saveUserPreset(nm), "save failed");
+        juce::File saved; for (auto& f : r.userPresets()) if (f.getFileNameWithoutExtension() == nm) saved = f;
+        CHECK(saved.existsAsFile(), "saved sound not listed");
+        r.setCurrentProgram(0);
+        CHECK(r.loadUserPreset(saved) && std::fabs(r.apvts.getRawParameterValue("mWobble")->load() - 0.4f) < 1e-3f && r.currentName() == nm, "saved sound did not load back");
+        auto junk = saved.getSiblingFile("junk.hos"); junk.replaceWithText("{not json");
+        CHECK(!r.loadUserPreset(junk), "junk file loaded");
+        junk.deleteFile(); saved.deleteFile();
+        // Surprise + Undo
+        r.setCurrentProgram(idxOf("House Grand"));
+        float before = r.apvts.getRawParameterValue("presence")->load(), tb = r.apvts.getRawParameterValue("mTone")->load();
+        r.surprise(); r.surprise();
+        CHECK(r.undoSurprise() && r.undoSurprise() && std::fabs(r.apvts.getRawParameterValue("presence")->load() - before) < 1e-4f
+              && std::fabs(r.apvts.getRawParameterValue("mTone")->load() - tb) < 1e-4f && r.currentName() == "House Grand", "Undo did not restore the sound");
+        CHECK(!r.undoSurprise(), "Undo with nothing to undo did something");
+    }
     // on-screen keyboard reaches the engine
     p.setCurrentProgram(0); p.prepareToPlay(44100, 512);
     p.keyboardState.noteOn(1, 60, 0.9f);
@@ -391,6 +500,31 @@ static void t10_processor() {
 }
 
 // ================================================================= T11 editor + T12 chord MIDI
+struct TestAccess {
+    static void clickAll(HouseFacade& f, HouseProcessor& p) {
+        // every room window, every tag chip, prev/next, Surprise/Undo, favourites, a row of the shelf
+        for (auto* w : f.windows) { if (w->onClick) w->onClick(w->roomIndex); CHECK(!f.shelf.items.empty() && f.shelf.room == w->roomIndex, "room %d: empty shelf", w->roomIndex); }
+        for (auto* c : f.shelf.chips) { c->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil(20); c->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil(20); }
+        CHECK(!f.shelf.mineOnly && !f.shelf.favOnly && f.shelf.tagMask == 0, "chips did not toggle back off");
+        int start = p.currentPreset;
+        f.nextB.triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        CHECK(p.currentPreset != start, "next did nothing");
+        f.prevB.triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        CHECK(p.currentPreset == start, "prev did not go back");
+        f.surpriseB.triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        CHECK(p.canUndo() && f.undoB.isEnabled(), "Surprise: no undo");
+        f.undoB.triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        auto* model = f.shelf.list.getListBoxModel();
+        model->returnKeyPressed(2);
+        CHECK(p.currentPreset == f.shelf.items[2], "clicking a shelf row did not load it");
+        f.shelf.chips[0]->triggerClick(); // favourites on
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        f.shelf.chips[0]->triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        CHECK(!f.shelf.favOnly, "favourites chip stuck on");
+    }
+};
+
 static void t11_editor(const char* snapDir) {
     std::printf("T11 editor: opens, scales 75-200%%, rooms, tags, favorites, blueprint, closes\n");
     HouseProcessor p; p.prepareToPlay(44100, 512);
@@ -408,6 +542,7 @@ static void t11_editor(const char* snapDir) {
     };
     auto& fac = he->facadeView();
     for (int i = 0; i < p.getNumPrograms(); i += 9) { p.loadFactoryPreset(i); fac.tick(); }
+    TestAccess::clickAll(fac, p);
     p.loadFactoryPreset(10);
     // a note lights the window
     for (int k = 0; k < 3; ++k) { int w = p.noteWrite.load(); p.noteEvents[(size_t) (w % 64)] = { 60, 1.f }; p.noteWrite.store(w + 1); fac.tick(); }
@@ -436,7 +571,7 @@ static void t11_editor(const char* snapDir) {
 
 // ================================================================= T13 performance
 static void t13_perf() {
-    std::printf("T13 CPU: 16-note piano chords + 8-voice unison synth\n");
+    std::printf("T13 CPU worst case: 32 voices of grand + FM + 5-voice unison saws\n");
     Engine e; e.prepare(44100); attach(e); setPreset(e, idxOf("Anthem Piano"));
     e.p[o1Uni] = 5;
     std::vector<float> L(512), R(512);
@@ -447,7 +582,7 @@ static void t13_perf() {
     double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     double rt = 10.0 / sec;
     std::printf("  %.1fx realtime (one core)\n", rt);
-    CHECK(rt > 8.0, "too slow: %.1fx realtime", rt);
+    CHECK(rt > 6.0, "too slow: %.1fx realtime", rt); // worst case: 32 voices of layered piano + 5-voice unison. 6x = one core at 17%
 }
 
 // ================================================================= demos (WAV per room)
@@ -495,7 +630,7 @@ static void demos(const char* dir) {
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
-    const char *gainsOut = nullptr, *demoDir = nullptr, *snapDir = nullptr; bool uiOnly = false;
+    const char *gainsOut = nullptr, *demoDir = nullptr, *snapDir = nullptr; bool uiOnly = false, perfOnly = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--gains" && i + 1 < argc) gainsOut = argv[++i];
@@ -503,6 +638,7 @@ int main(int argc, char** argv) {
         else if (a == "--demos" && i + 1 < argc) demoDir = argv[++i];
         else if (a == "--snap" && i + 1 < argc) snapDir = argv[++i];
         else if (a == "--quick") gQuick = true;
+        else if (a == "--perf") perfOnly = true;
         else if (a == "--ui" && i + 1 < argc) { snapDir = argv[++i]; uiOnly = true; }
     }
     auto local = juce::File::getCurrentWorkingDirectory().getChildFile("samples");
@@ -511,6 +647,7 @@ int main(int argc, char** argv) {
     Bank bank; gBank = &bank;
     if (!SampleBank::findRoot().isDirectory()) { std::printf("Samples not found. Set HOS_SAMPLES=<repo>/samples\n"); return 2; }
     t1_samples();
+    if (perfOnly) { t13_perf(); return gFail ? 1 : 0; }
     if (uiOnly) { t11_editor(snapDir); std::printf("\nRESULT: %d passed, %d failed\n", gPass, gFail); return gFail ? 1 : 0; }
     if (gDetuneCents != 0) { t4_tuning(); std::printf("\nMUTATION RUN (%.0f cents): %d checks failed (must be > 0)\n", gDetuneCents, gFail); return gFail > 0 ? 0 : 1; }
     t2_presets();

@@ -34,13 +34,14 @@ public:
     bool hasRoot() { std::lock_guard<std::mutex> g(m); if (!rootChecked) { root = findRoot(); rootChecked = true; } return root.isDirectory(); }
     const SamplePack* get(int inst) { std::lock_guard<std::mutex> g(m); return inst > 0 && inst < kNumInst ? packs[inst].get() : nullptr; }
     bool isLoading(int inst) { std::lock_guard<std::mutex> g(m); return inst > 0 && inst < kNumInst && loading[inst]; }
+    bool hasFailed(int inst) { std::lock_guard<std::mutex> g(m); return inst > 0 && inst < kNumInst && failed[inst]; }
 
     // Calls done(pack) on the loader thread when ready (or right away if already loaded).
     void request(int inst, std::function<void(const SamplePack*)> done) {
         if (inst <= 0 || inst >= kNumInst) return;
         {
             std::lock_guard<std::mutex> g(m);
-            if (packs[inst]) { auto* pk = packs[inst].get(); done(pk); return; }
+            if (packs[inst] || failed[inst]) { auto* pk = packs[inst].get(); done(pk); return; } // a failed pack is not retried
             waiters[inst].push_back(std::move(done));
             if (loading[inst]) return;
             loading[inst] = true;
@@ -62,7 +63,7 @@ private:
     juce::ThreadPool pool { 1 };
     juce::File root; bool rootChecked = false;
     std::unique_ptr<SamplePack> packs[kNumInst];
-    bool loading[kNumInst] {};
+    bool loading[kNumInst] {}, failed[kNumInst] {};
     std::vector<std::function<void(const SamplePack*)>> waiters[kNumInst];
 
     void finish(int inst, std::unique_ptr<SamplePack> pk) {
@@ -71,7 +72,7 @@ private:
         {
             std::lock_guard<std::mutex> g(m);
             loading[inst] = false;
-            if (pk) packs[inst] = std::move(pk);
+            if (pk) packs[inst] = std::move(pk); else failed[inst] = true;
             raw = packs[inst].get();
             w.swap(waiters[inst]);
         }

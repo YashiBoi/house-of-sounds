@@ -32,7 +32,7 @@ public:
     void drawComboBox(juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
     juce::Font getComboBoxFont(juce::ComboBox&) override { return text(14.f); }
     juce::Font getPopupMenuFont() override { return text(15.f); }
-    juce::Font getLabelFont(juce::Label&) override { return text(13.f); }
+    juce::Font getLabelFont(juce::Label& l) override { return dynamic_cast<juce::Slider*>(l.getParentComponent()) ? mono(12.f) : text(13.f); }
     void drawPopupMenuBackground(juce::Graphics&, int w, int h) override;
     void drawTooltip(juce::Graphics&, const juce::String&, int w, int h) override;
     juce::Rectangle<int> getTooltipBounds(const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
@@ -53,12 +53,14 @@ private:
 };
 
 class PresetShelf : public juce::Component, private juce::ListBoxModel {
+    friend struct TestAccess;
 public:
     PresetShelf(HouseProcessor& p, HouseLook& l);
     void resized() override;
     void paint(juce::Graphics&) override;
     void refresh();
-    int room = 0, tagMask = 0; bool favOnly = false;
+    int room = 0, tagMask = 0; bool favOnly = false, mineOnly = false;
+    juce::Array<juce::File> mine; // user presets, shown as negative item ids
     std::function<void()> onFilterChanged;
     std::vector<int> items;
     juce::ListBox list { "Presets", this };
@@ -68,7 +70,7 @@ private:
     int getNumRows() override { return (int) items.size(); }
     void paintListBoxItem(int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent&) override;
-    void returnKeyPressed(int row) override { if (row >= 0 && row < (int) items.size()) proc.loadFactoryPreset(items[(size_t) row]); }
+    void returnKeyPressed(int row) override { if (row >= 0 && row < (int) items.size()) { int i = items[(size_t) row]; if (i >= 0) proc.loadFactoryPreset(i); else proc.loadUserPreset(mine[-i - 1]); } }
     juce::String getNameForRow(int row) override;
 };
 
@@ -118,6 +120,7 @@ private:
 };
 
 class HouseFacade : public juce::Component, private juce::Timer {
+    friend struct TestAccess; // tests click through the UI
 public:
     HouseFacade(HouseProcessor& p, HouseLook& l);
     ~HouseFacade() override;
@@ -125,7 +128,7 @@ public:
     void resized() override;
     void presetChanged();
     void tick(); // public so the snapshot tool can step animations
-    juce::TextButton prevB { "<" }, nextB { ">" }, surpriseB { "Surprise" }, blueprintB { "Blueprint" };
+    juce::TextButton prevB { juce::String::fromUTF8("\u2039") }, nextB { juce::String::fromUTF8("\u203a") }, surpriseB { "Surprise" }, undoB { "Undo" }, saveB { "Save" }, blueprintB { "All settings" };
     juce::ShapeButton favB { "Favorite", juce::Colours::transparentBlack, juce::Colours::transparentBlack, juce::Colours::transparentBlack };
     std::function<void(bool)> onBlueprint;
 private:

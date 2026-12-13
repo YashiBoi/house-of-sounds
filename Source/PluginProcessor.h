@@ -23,7 +23,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
+    double getTailLengthSeconds() const override { return 9.0; } // longest reverb + delay feedback tail
 
     int getNumPrograms() override { return (int) hos::factoryPresets().size(); }
     int getCurrentProgram() override { return currentPreset; }
@@ -37,6 +37,11 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     void loadFactoryPreset(int index);
     void surprise(); // new variation of the current sound
+    bool undoSurprise(); // back to the sound before the last Surprise
+    bool canUndo() const { return !history.empty(); }
+    bool saveUserPreset(const juce::String& name);
+    bool loadUserPreset(const juce::File& f);
+    juce::Array<juce::File> userPresets() const;
     juce::String currentName() const { return presetName; }
     int currentPreset = 0;
     std::function<void()> onPresetChanged;
@@ -61,8 +66,10 @@ private:
     std::atomic<int> pendingPreset { -1 };
     std::atomic<bool> missing { false }, loadingNow { false };
     std::atomic<double> bpmNow { 120.0 };
-    bool applyingPreset = false;
+    std::atomic<bool> applyingPreset { false }, uiDirty { false };
+    void notifyUi();
     juce::Random rng;
+    std::vector<std::vector<float>> history; std::vector<juce::String> historyNames;
     void parameterChanged(const juce::String& id, float v) override;
     void handleAsyncUpdate() override;
     void timerCallback() override { syncPacks(); }

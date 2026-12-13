@@ -73,13 +73,24 @@ void HouseLook::drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool 
 
 void HouseLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour&, bool hl, bool down) {
     auto r = b.getLocalBounds().toFloat().reduced(0.5f);
+    if (b.getProperties()["flat"]) { // text-only controls: a lamp underline marks "on", a faint one marks hover
+        if (b.getToggleState()) { g.setColour(ui::lamp); g.fillRect(r.getX() + 2.f, r.getBottom() - 2.f, r.getWidth() - 4.f, 2.f); }
+        juce::ignoreUnused(down, hl);
+        return;
+    }
     bool on = b.getToggleState();
     g.setColour(on ? ui::lamp : (down ? ui::line : (hl ? ui::line.brighter(0.15f) : ui::night.withAlpha(0.55f))));
     g.fillRect(r);
     g.setColour(on ? ui::lamp : ui::line.brighter(0.4f)); g.drawRect(r, 1.f);
 }
-void HouseLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, bool) {
-    g.setColour(b.getToggleState() ? ui::night : ui::ink); g.setFont(text(14.f, true));
+void HouseLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool hl, bool) {
+    if (b.getProperties()["flat"]) {
+        g.setColour(!b.isEnabled() ? ui::dim.withAlpha(0.4f) : (b.getToggleState() ? ui::lamp : (hl ? ui::ink : ui::ink.withAlpha(0.8f))));
+        g.setFont(text((float) b.getProperties().getWithDefault("size", 15.0), true));
+        g.drawText(b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+        return;
+    }
+    g.setColour(!b.isEnabled() ? ui::dim : (b.getToggleState() ? ui::night : ui::ink)); g.setFont(text(14.f, true));
     g.drawText(b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
 }
 void HouseLook::drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& c) {
@@ -112,16 +123,37 @@ juce::Rectangle<int> HouseLook::getTooltipBounds(const juce::String& t, juce::Po
 }
 
 // ================================================================== room windows
+// One simple object per room, so a lit window tells you where you are without reading.
+static juce::Path roomSilhouette(int room, juce::Rectangle<float> r) {
+    juce::Path p; auto b = r.reduced(r.getWidth() * 0.18f, r.getHeight() * 0.14f);
+    float x = b.getX(), y = b.getY(), w = b.getWidth(), h = b.getHeight(), fl = b.getBottom();
+    switch (room) {
+        case 0: p.addRectangle(x, fl - h * 0.35f, w * 0.62f, h * 0.35f); p.addRectangle(x, fl - h * 0.6f, w * 0.12f, h * 0.6f); // sofa + lamp
+                p.addRectangle(x + w * 0.8f, y + h * 0.1f, w * 0.03f, h * 0.9f); p.addTriangle(x + w * 0.7f, y + h * 0.3f, x + w * 0.93f, y + h * 0.3f, x + w * 0.815f, y); break;
+        case 1: p.addRectangle(x, fl - h * 0.45f, w, h * 0.18f); p.addTriangle(x + w * 0.05f, fl - h * 0.45f, x + w * 0.75f, fl - h * 0.45f, x + w * 0.2f, y); // grand piano, lid up
+                p.addRectangle(x + w * 0.1f, fl - h * 0.27f, w * 0.05f, h * 0.27f); p.addRectangle(x + w * 0.85f, fl - h * 0.27f, w * 0.05f, h * 0.27f); break;
+        case 2: p.addEllipse(x + w * 0.35f, y + h * 0.05f, h * 0.45f, h * 0.45f); p.addEllipse(x + w * 0.2f, fl - h * 0.08f, w * 0.6f, h * 0.08f); break; // bouncing ball + shadow
+        case 3: p.addRectangle(x + w * 0.08f, y, w * 0.3f, h); p.addRectangle(x + w * 0.62f, y, w * 0.3f, h); break; // studio monitors
+        case 4: p.addEllipse(x + w * 0.3f, y, w * 0.4f, h * 0.55f); p.addRectangle(x + w * 0.38f, fl - h * 0.35f, w * 0.24f, h * 0.35f); break; // plant
+        case 5: for (int i = 0; i < 4; ++i) { juce::Path wv; wv.startNewSubPath(x, y + h * (0.2f + 0.2f * i)); // shaky lines
+                    for (int k = 1; k <= 8; ++k) wv.lineTo(x + w * k / 8.f, y + h * (0.2f + 0.2f * i) + ((k % 2) ? -3.f : 3.f));
+                    juce::PathStrokeType(2.f).createStrokedPath(wv, wv); p.addPath(wv); } break;
+        case 6: for (int i = 0; i < 6; ++i) { float ph = h * (0.45f + 0.1f * (i < 3 ? i : 5 - i)); p.addRectangle(x + w * (0.08f + 0.14f * i), fl - ph, w * 0.09f, ph); } break; // organ pipes
+        default: p.addEllipse(b.getCentreX() - h * 0.45f, y + h * 0.05f, h * 0.9f, h * 0.9f); break; // speaker cone (bass)
+    }
+    return p;
+}
 void RoomWindow::paint(juce::Graphics& g) {
     auto r = getLocalBounds().toFloat();
     auto glass = r.withTrimmedBottom(22.f).withSizeKeepingCentre(juce::jmin(r.getWidth() - 12.f, 128.f), r.getHeight() - 26.f);
     // frame
     g.setColour(ui::line.brighter(0.25f)); g.fillRect(glass.expanded(4.f));
-    float lit = selected ? 1.f : (hasMatches ? 0.32f : 0.08f);
-    lit = juce::jlimit(0.f, 1.f, lit + glow * (selected ? 0.f : 0.25f));
-    auto warm = ui::night.interpolatedWith(ui::lamp, lit);
-    g.setColour(warm); g.fillRect(glass);
-    if (selected && glow > 0.01f) { g.setColour(ui::ink.withAlpha(0.35f * glow)); g.fillRect(glass); }
+    auto dark = juce::Colour(0xff1a1c22);
+    g.setColour(selected ? ui::lamp : (hasMatches ? dark.interpolatedWith(ui::lamp, 0.12f) : dark)); g.fillRect(glass);
+    if (selected) { // what is in the room, in silhouette against the lamp light
+        g.setColour(ui::night.withAlpha(0.32f)); g.fillPath(roomSilhouette(roomIndex, glass));
+        if (glow > 0.01f) { g.setColour(ui::ink.withAlpha(0.35f * glow)); g.fillRect(glass); }
+    }
     // muntins (window bars)
     g.setColour(ui::line.brighter(0.25f));
     g.fillRect(glass.getCentreX() - 1.5f, glass.getY(), 3.f, glass.getHeight());
@@ -141,11 +173,12 @@ PresetShelf::PresetShelf(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
     addAndMakeVisible(list);
     auto addChip = [this](const juce::String& name, const juce::String& tip, std::function<void(bool)> fn) {
         auto* b = chips.add(new juce::TextButton(name));
-        b->setClickingTogglesState(true); b->setTooltip(tip);
+        b->setClickingTogglesState(true); b->setTooltip(tip); b->getProperties().set("flat", true); b->getProperties().set("size", 14.0);
         b->onClick = [b, fn] { fn(b->getToggleState()); };
         addAndMakeVisible(b);
     };
     addChip("Favorites", "Show only sounds you starred, from every room.", [this](bool on) { favOnly = on; refresh(); if (onFilterChanged) onFilterChanged(); });
+    addChip("My sounds", "Sounds you saved with Save.", [this](bool on) { mineOnly = on; refresh(); if (onFilterChanged) onFilterChanged(); });
     for (int t = 0; t < kNumTags; ++t)
         addChip(kTagNames[t], juce::String("Show ") + kTagNames[t] + " sounds from every room. Combine tags to narrow down.", [this, t](bool on) {
             tagMask = on ? (tagMask | (1 << t)) : (tagMask & ~(1 << t)); refresh(); if (onFilterChanged) onFilterChanged(); });
@@ -154,7 +187,7 @@ PresetShelf::PresetShelf(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
 void PresetShelf::resized() {
     auto r = getLocalBounds();
     auto top = r.removeFromTop(26);
-    for (int i = 0; i < chips.size(); ++i) { chips[i]->setBounds(top.removeFromLeft(i == 0 ? 88 : 60)); top.removeFromLeft(8); }
+    for (int i = 0; i < chips.size(); ++i) { chips[i]->setBounds(top.removeFromLeft(i < 2 ? 84 : 52)); top.removeFromLeft(6); }
     r.removeFromTop(8);
     list.setBounds(r);
 }
@@ -163,12 +196,14 @@ void PresetShelf::paint(juce::Graphics& g) {
     auto r = list.getBounds().toFloat().expanded(4.f);
     g.setColour(ui::night.withAlpha(0.65f)); g.fillRect(r);
     g.setColour(ui::line.brighter(0.2f)); g.drawRect(r, 1.f);
-    if (items.empty()) { g.setColour(ui::dim); g.setFont(look.text(15.f)); g.drawText(favOnly ? "No favorites yet: click the star next to a sound." : "No sounds match these tags.", r, juce::Justification::centred); }
+    if (items.empty()) { g.setColour(ui::dim); g.setFont(look.text(15.f));
+        g.drawText(mineOnly ? "Nothing saved yet: shape a sound, then press Save." : (favOnly ? "No favorites yet: click the star next to a sound." : "No sounds match these tags."), r, juce::Justification::centred); }
 }
 
 void PresetShelf::refresh() {
     items.clear();
     const auto& L = factoryPresets();
+    if (mineOnly) { mine = proc.userPresets(); for (int k = 0; k < mine.size(); ++k) items.push_back(-(k + 1)); list.updateContent(); list.deselectAllRows(); repaint(); return; }
     bool global = favOnly || tagMask != 0;
     for (int i = 0; i < (int) L.size(); ++i) {
         if (!global && L[(size_t) i].room != room) continue;
@@ -185,6 +220,14 @@ void PresetShelf::refresh() {
 
 void PresetShelf::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) {
     if (row < 0 || row >= (int) items.size()) return;
+    if (items[(size_t) row] < 0) { // one of the user's own sounds
+        auto f = mine[-items[(size_t) row] - 1];
+        bool cur = proc.currentName() == f.getFileNameWithoutExtension();
+        if (selected || cur) { g.setColour(ui::lamp.withAlpha(0.18f)); g.fillRect(0, 0, w, h); }
+        g.setColour(cur ? ui::lamp : ui::ink); g.setFont(look.text(16.f, cur));
+        g.drawText(f.getFileNameWithoutExtension(), 36, 0, w - 50, h, juce::Justification::centredLeft);
+        return;
+    }
     const auto& pd = factoryPresets()[(size_t) items[(size_t) row]];
     bool cur = items[(size_t) row] == proc.currentPreset;
     if (cur) { g.setColour(ui::lamp.withAlpha(0.18f)); g.fillRect(0, 0, w, h); g.setColour(ui::lamp); g.fillRect(0, 3, 3, h - 6); }
@@ -198,18 +241,20 @@ void PresetShelf::paintListBoxItem(int row, juce::Graphics& g, int w, int h, boo
     g.drawText(pd.name, 36, 0, w / 2 - 20, h, juce::Justification::centredLeft);
     g.setColour(ui::dim); g.setFont(look.text(13.f));
     juce::String tags; for (int t = 0; t < kNumTags; ++t) if (pd.tags & (1 << t)) tags << kTagNames[t] << "  ";
-    bool global = favOnly || tagMask != 0;
+    bool global = favOnly || tagMask != 0 || mineOnly;
     g.drawText(global ? juce::String(kRooms[pd.room]) + "   " + tags.trim() : tags.trim(), w / 2 + 10, 0, w / 2 - 20, h, juce::Justification::centredRight);
 }
 
 void PresetShelf::listBoxItemClicked(int row, const juce::MouseEvent& e) {
     if (row < 0 || row >= (int) items.size()) return;
     int idx = items[(size_t) row];
+    if (idx < 0) { proc.loadUserPreset(mine[-idx - 1]); list.repaint(); return; }
     if (e.x < 34) { proc.toggleFavorite(factoryPresets()[(size_t) idx].name); refresh(); return; }
     proc.loadFactoryPreset(idx);
 }
 juce::String PresetShelf::getNameForRow(int row) {
-    return row >= 0 && row < (int) items.size() ? juce::String(factoryPresets()[(size_t) items[(size_t) row]].name) : juce::String();
+    if (row < 0 || row >= (int) items.size()) return {};
+    return items[(size_t) row] < 0 ? mine[-items[(size_t) row] - 1].getFileNameWithoutExtension() : juce::String(factoryPresets()[(size_t) items[(size_t) row]].name);
 }
 
 // ================================================================== front door: drag chords out
@@ -292,22 +337,27 @@ void FrontDoor::paint(juce::Graphics& g) {
     // arch top
     juce::Path door; door.addRoundedRectangle(d.getX(), d.getY(), d.getWidth(), d.getHeight(), d.getWidth() * 0.5f, d.getWidth() * 0.5f, true, true, false, false);
     g.setColour(ui::line.brighter(0.25f)); g.strokePath(door, juce::PathStrokeType(6.f));
-    g.setColour(hover || dragging ? ui::lamp.withAlpha(0.9f) : juce::Colour(0xff5a2e22)); g.fillPath(door);
+    g.setColour(juce::Colour(0xff5a2e22)); g.fillPath(door);
+    if (hover || dragging) { g.setColour(ui::lamp); g.fillRect(d.getX() + 4.f, d.getBottom() - 5.f, d.getWidth() - 8.f, 5.f); } // light under the door
     // panels + transom light
     auto inner = d.reduced(12.f).withTrimmedTop(d.getWidth() * 0.62f);
-    g.setColour(hover ? ui::night.withAlpha(0.25f) : ui::night.withAlpha(0.35f));
+    g.setColour(ui::night.withAlpha(0.35f));
     g.drawRect(inner.removeFromTop(inner.getHeight() * 0.48f).reduced(2.f), 1.5f);
     g.drawRect(inner.reduced(2.f), 1.5f);
     g.setColour(ui::lamp.withAlpha(0.85f)); g.fillEllipse(d.getRight() - 20.f, d.getCentreY() + 6.f, 7.f, 7.f); // knob
-    g.setColour(hover || dragging ? ui::night : ui::ink); g.setFont(look.text(15.f, true));
-    g.drawFittedText(dragging ? "Drop in FL" : "Drag\nchords", d.withTrimmedTop(d.getWidth() * 0.16f).withHeight(44.f).toNearestInt(), juce::Justification::centred, 2);
+    auto plaque = juce::Rectangle<float>(0, 0, 72.f, 20.f).withCentre({ d.getCentreX(), d.getY() + d.getWidth() * 0.42f });
+    g.setColour(juce::Colour(0xffc6a36b)); g.fillRect(plaque); // brass plaque
+    g.setColour(ui::night); g.setFont(look.text(13.f, true));
+    g.drawText(dragging ? "drop in FL" : "drag chords", plaque, juce::Justification::centred);
     // what the door holds: the four chords, one per bar
     auto names = chordNames(prog.getSelectedId() - 1, key.getSelectedId() - 1);
     auto nr = namesArea.toFloat();
     g.setFont(look.text(13.f)); g.setColour(ui::dim);
     g.drawText("4 bars, one chord each", nr.removeFromTop(18.f), juce::Justification::centredLeft);
     g.setFont(look.mono(15.f)); g.setColour(ui::ink);
-    for (int i = 0; i < names.size(); ++i) g.drawText(juce::String(i + 1) + "  " + names[i], nr.removeFromTop(21.f), juce::Justification::centredLeft);
+    for (int i = 0; i < names.size(); ++i) g.drawText(juce::String(i + 1) + "  " + names[i], nr.removeFromTop(20.f), juce::Justification::centredLeft);
+    g.setFont(look.text(12.f)); g.setColour(ui::dim);
+    g.drawFittedText("Drop on an empty Channel Rack slot: dropping on a pattern replaces its notes.", nr.toNearestInt(), juce::Justification::topLeft, 3);
 }
 void FrontDoor::mouseDrag(const juce::MouseEvent& e) {
     if (dragging || e.getDistanceFromDragStart() < 6 || !doorArea.contains(e.getMouseDownPosition())) return;
@@ -339,10 +389,9 @@ Basement::Basement(HouseProcessor& p, HouseLook& l) : proc(p), look(l), keys(p.k
         att[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.apvts, paramTable()[mTone + i].id, k);
         addAndMakeVisible(k);
     }
-    keys.setAvailableRange(24, 96);
+    keys.setAvailableRange(36, 84);
     keys.setOctaveForMiddleC(5); // FL Studio names middle C 'C5'
-    keys.setLowestVisibleKey(36);
-    keys.setKeyWidth(18.f);
+    keys.setKeyWidth(30.f);
     keys.setWantsKeyboardFocus(false);
     keys.setTitle("Keyboard");
     addAndMakeVisible(keys);
@@ -355,8 +404,8 @@ void Basement::resized() {
     for (int i = 0; i < 6; ++i) knobs[i].setBounds(row.removeFromLeft(w).removeFromTop(64).withSizeKeepingCentre(64, 64));
     r.removeFromTop(4);
     keys.setBounds(r.withTrimmedBottom(8));
-    keys.setKeyWidth(r.getWidth() / 43.f); // 43 white keys: C1 to C7 fill the width
-    keys.setLowestVisibleKey(24);
+    keys.setKeyWidth(r.getWidth() / 29.f); // 29 white keys: four octaves from C3 (MIDI 36) fill the width
+    keys.setLowestVisibleKey(36);
 }
 void Basement::paint(juce::Graphics& g) {
     auto r = getLocalBounds().toFloat();
@@ -373,8 +422,8 @@ void Basement::paint(juce::Graphics& g) {
         g.setColour(ui::ink); g.setFont(look.text(15.f, true));
         g.drawText(names[i], cell.removeFromTop(16), juce::Justification::centred);
         int v = (int) std::round(knobs[i].getValue() * 100.0);
-        g.setColour(v > 0 ? ui::lamp : ui::dim); g.setFont(look.mono(12.f));
-        g.drawText(juce::String(v), cell.removeFromTop(15), juce::Justification::centred);
+        if (v > 0) { g.setColour(ui::lamp); g.setFont(look.mono(12.f)); g.drawText("+" + juce::String(v) + "%", cell.removeFromTop(15), juce::Justification::centred); }
+        else { g.setColour(ui::dim); g.setFont(look.text(12.f)); g.drawText("as designed", cell.removeFromTop(15), juce::Justification::centred); }
     }
 }
 
@@ -438,9 +487,6 @@ void Blueprint::resized() {
 }
 void Blueprint::paint(juce::Graphics& g) {
     g.fillAll(ui::plan);
-    g.setColour(juce::Colours::white.withAlpha(0.06f));
-    for (int x = 0; x < getWidth(); x += 20) g.drawVerticalLine(x, 0, (float) getHeight());
-    for (int y = 0; y < getHeight(); y += 20) g.drawHorizontalLine(y, 0, (float) getWidth());
     // group headings
     g.setFont(look.text(15.f, true));
     for (auto& grp : groups) {
@@ -460,10 +506,24 @@ HouseFacade::HouseFacade(HouseProcessor& p, HouseLook& l) : proc(p), look(l), sh
         addAndMakeVisible(w);
     }
     addAndMakeVisible(shelf); addAndMakeVisible(door); addAndMakeVisible(basement);
-    for (juce::Component* b : { (juce::Component*) &prevB, (juce::Component*) &nextB, (juce::Component*) &surpriseB, (juce::Component*) &blueprintB, (juce::Component*) &favB }) addAndMakeVisible(b);
+    for (juce::Component* b : { (juce::Component*) &prevB, (juce::Component*) &nextB, (juce::Component*) &surpriseB, (juce::Component*) &undoB, (juce::Component*) &saveB, (juce::Component*) &blueprintB, (juce::Component*) &favB }) addAndMakeVisible(b);
+    for (auto* b : { &prevB, &nextB, &undoB, &saveB, &blueprintB }) b->getProperties().set("flat", true);
+    prevB.getProperties().set("size", 26.0); nextB.getProperties().set("size", 26.0);
+    undoB.setTooltip("Undo: back to the sound before the last Surprise.");
+    saveB.setTooltip("Save this sound under your own name. Find it again under 'My sounds'.");
+    undoB.onClick = [this] { proc.undoSurprise(); };
+    saveB.onClick = [this] {
+        auto* w = new juce::AlertWindow("Save this sound", "Name it. It will appear under 'My sounds'.", juce::MessageBoxIconType::NoIcon, this);
+        w->addTextEditor("name", proc.currentName().upToLastOccurrenceOf(" *", false, false) + " (mine)");
+        w->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey)); w->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<HouseFacade> safe(this);
+        w->enterModalState(true, juce::ModalCallbackFunction::create([safe, w](int r) {
+            if (r == 1 && safe) safe->proc.saveUserPreset(w->getTextEditorContents("name"));
+        }), true);
+    };
     prevB.setTooltip("Previous sound"); nextB.setTooltip("Next sound");
     surpriseB.setTooltip("Surprise: a new variation of this sound (tone, space, envelope, wobble). Click again for another; pick the sound in the list to go back.");
-    blueprintB.setTooltip("Blueprint: every setting, for editing sounds in detail.");
+    blueprintB.setTooltip("Every setting of this sound, drawn as a blueprint.");
     favB.setTooltip("Star this sound (adds it to Favorites).");
     { juce::Path star; star.addStar({ 0, 0 }, 5, 4.5f, 11.f, 0.f); favB.setShape(star, false, true, false); favB.setClickingTogglesState(false); favB.setTitle("Favorite"); }
     auto step = [this](int d) {
@@ -488,15 +548,15 @@ HouseFacade::~HouseFacade() { proc.onPresetChanged = nullptr; }
 
 void HouseFacade::selectRoom(int r) {
     shelf.room = r;
-    if (shelf.tagMask || shelf.favOnly) { // leaving the whole-house filter: clear it so the room shows
-        shelf.tagMask = 0; shelf.favOnly = false;
+    if (shelf.tagMask || shelf.favOnly || shelf.mineOnly) { // leaving the whole-house filter: clear it so the room shows
+        shelf.tagMask = 0; shelf.favOnly = false; shelf.mineOnly = false;
         for (auto* c : shelf.getChildren()) if (auto* b = dynamic_cast<juce::TextButton*>(c)) b->setToggleState(false, juce::dontSendNotification);
     }
     shelf.refresh(); updateWindows();
 }
 void HouseFacade::updateWindows() {
     const auto& L = factoryPresets();
-    bool global = shelf.favOnly || shelf.tagMask != 0;
+    bool global = shelf.favOnly || shelf.tagMask != 0 || shelf.mineOnly;
     for (auto* w : windows) {
         w->selected = !global && w->roomIndex == shelf.room;
         if (global) { w->hasMatches = false; for (int i : shelf.items) if (L[(size_t) i].room == w->roomIndex) w->hasMatches = true; }
@@ -506,7 +566,8 @@ void HouseFacade::updateWindows() {
 }
 void HouseFacade::presetChanged() {
     int r = factoryPresets()[(size_t) proc.currentPreset].room;
-    if (!(shelf.favOnly || shelf.tagMask)) shelf.room = r;
+    if (!(shelf.favOnly || shelf.tagMask || shelf.mineOnly)) shelf.room = r;
+    undoB.setEnabled(proc.canUndo());
     shelf.refresh(); updateWindows();
     bool fav = proc.favorites.contains(factoryPresets()[(size_t) proc.currentPreset].name);
     favB.setColours(fav ? ui::lamp : juce::Colours::transparentBlack, ui::lamp.withAlpha(0.5f), ui::lamp);
@@ -534,9 +595,9 @@ void HouseFacade::tick() {
 
 void HouseFacade::resized() {
     // 8 px grid. Roof 0-64, sign 72-116, upper floor 128-296, ground floor 312-520, basement 536-700.
-    prevB.setBounds(48, 78, 32, 32); nextB.setBounds(84, 78, 32, 32);
-    favB.setBounds(132 + 8, 84, 22, 22);
-    surpriseB.setBounds(760, 78, 92, 32); blueprintB.setBounds(860, 78, 92, 32);
+    prevB.setBounds(44, 76, 28, 36); nextB.setBounds(76, 76, 28, 36);
+    favB.setBounds(116, 83, 22, 22);
+    undoB.setBounds(640, 78, 52, 32); surpriseB.setBounds(696, 78, 88, 32); saveB.setBounds(788, 78, 52, 32); blueprintB.setBounds(848, 78, 104, 32);
     const int cellW = 228, x0 = 44;
     for (int i = 0; i < kNumRooms; ++i) windows[i]->setBounds(x0 + (i % 4) * cellW, 128 + (i / 4) * 86, cellW, 84);
     shelf.setBounds(48, 316, 640, 26 + 8 + 7 * 24);
@@ -567,15 +628,14 @@ void HouseFacade::paint(juce::Graphics& g) {
     // sign board: the sound's name is the one big element
     auto sign = juce::Rectangle<float>(40.f, 72.f, 920.f, 44.f);
     g.setColour(ui::night.withAlpha(0.9f)); g.fillRect(sign);
-    g.setColour(ui::line.brighter(0.35f)); g.drawRect(sign, 1.f);
     const auto& pd = factoryPresets()[(size_t) proc.currentPreset];
     g.setColour(ui::lamp); g.setFont(look.text(26.f, true));
-    auto nameW = juce::jmin(340.f, juce::GlyphArrangement::getStringWidth(look.text(26.f, true), proc.currentName()) + 4.f);
-    g.drawText(proc.currentName(), juce::Rectangle<float>(172.f, 72.f, nameW, 44.f), juce::Justification::centredLeft);
+    auto nameW = juce::jmin(300.f, juce::GlyphArrangement::getStringWidth(look.text(26.f, true), proc.currentName()) + 4.f);
+    g.drawText(proc.currentName(), juce::Rectangle<float>(148.f, 72.f, nameW, 44.f), juce::Justification::centredLeft);
     juce::String sub = proc.samplesMissing() ? juce::String("Piano samples not found: run the installer again.")
                      : (proc.pianoLoading() ? juce::String("Loading piano samples...") : juce::String(pd.hint));
     g.setColour(proc.samplesMissing() ? ui::warn : ui::dim); g.setFont(look.text(14.f));
-    g.drawFittedText(sub, juce::Rectangle<int>((int) (172.f + nameW + 16.f), 72, (int) (744.f - 172.f - nameW - 16.f), 44), juce::Justification::centredLeft, 2);
+    g.drawFittedText(sub, juce::Rectangle<int>((int) (148.f + nameW + 16.f), 72, juce::jmax(0, (int) (630.f - 148.f - nameW - 16.f)), 44), juce::Justification::centredLeft, 2);
     // floor between the rooms and the ground floor, then the ground line
     g.setColour(ui::line.brighter(0.2f)); g.fillRect(30.f, 300.f, 940.f, 4.f);
     g.setColour(ui::line.brighter(0.3f)); g.fillRect(14.f, 530.f, 972.f, 6.f);

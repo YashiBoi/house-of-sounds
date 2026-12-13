@@ -12,7 +12,7 @@ namespace hos {
     X(s2Level,  "Layer 2 Level",   0, 1, 0, 0, "PIANO") \
     X(s2Semi,   "Layer 2 Semi",    -12, 24, 12, 2, "PIANO") \
     X(s2Fine,   "Layer 2 Fine",    -50, 50, 0, 0, "PIANO") \
-    X(smpHard,  "Hammer",          0, 1, 0, 0, "PIANO") \
+    X(smpHard,  "Air",             0, 1, 0, 0, "PIANO") \
     X(o1Wave,   "Osc1 Wave",       0, 5, 0, 4, "SYNTH") \
     X(o1Level,  "Osc1 Level",      0, 1, 0, 0, "SYNTH") \
     X(o1Oct,    "Osc1 Octave",     -3, 2, 0, 2, "SYNTH") \

@@ -12,10 +12,22 @@ FADE = 1.2
 
 
 def convert(src, dst, max_len):
-    # mono, 44.1 kHz, cut to max_len seconds with a fade at the end, 16-bit FLAC
-    af = f"atrim=0:{max_len},afade=t=out:st={max_len - FADE}:d={FADE}"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ac", "1", "-ar", str(SR), "-af", af,
-                    "-sample_fmt", "s16", "-compression_level", "8", dst], check=True)
+    """One channel (summing a spaced stereo pair to mono cancels the highs), onset trimmed to 1 ms
+    before the attack (so chords do not flam), cut to max_len with a fade, 44.1 kHz 16-bit FLAC."""
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-af", "pan=mono|c0=c0", "-ar", str(SR), "-f", "f32le", "-"],
+                         check=True, capture_output=True).stdout
+    x = np.frombuffer(raw, dtype=np.float32).copy()
+    peak = float(np.max(np.abs(x))) if len(x) else 0.0
+    onset = int(np.argmax(np.abs(x) > peak * 0.02)) if peak > 0 else 0
+    start = max(0, onset - int(0.001 * SR))
+    x = x[start:start + int(max_len * SR)]
+    n = len(x); fl = min(int(FADE * SR), n // 2)
+    if fl > 0:
+        x[n - fl:] *= np.linspace(1.0, 0.0, fl, dtype=np.float32) ** 2
+    x[: int(0.0005 * SR)] *= np.linspace(0.0, 1.0, int(0.0005 * SR), dtype=np.float32)  # 0.5 ms fade-in: no click at the cut
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-",
+                    "-sample_fmt", "s16", "-compression_level", "8", dst], input=x.tobytes(), check=True)
 
 
 def parse_sfz(path):

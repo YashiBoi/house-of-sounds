@@ -2,88 +2,88 @@
 #pragma once
 namespace hos {
 static const float kPresetGainsDb[83] = {
-    0.51f, // House Grand
-    0.04f, // Solid Chords
-    0.47f, // Rally Keys
-    -0.43f, // Wide Grand
-    -5.92f, // Warm Upright
-    -5.17f, // Velvet Upright
-    0.47f, // Big Room Piano
-    -0.59f, // Dry Grand
-    0.43f, // Night Grand
-    -2.31f, // Stage Upright
-    -0.13f, // 90s House Piano
-    0.26f, // Vogue Stab
-    1.18f, // Rave Piano
-    0.27f, // Octave Stab
-    -0.20f, // Anthem Piano
-    3.29f, // Garage Piano
-    -0.62f, // Filter Piano
-    -1.42f, // Organ-Piano
-    -0.22f, // Hands Up Piano
-    4.01f, // Bounce Keys
-    -3.12f, // Tech Stab
-    0.71f, // Rubber Keys
-    1.93f, // Offbeat Organ
-    3.53f, // Bayside Keys
+    -0.77f, // House Grand
+    -1.62f, // Solid Chords
+    -0.87f, // Rally Keys
+    0.65f, // Wide Grand
+    -5.17f, // Warm Upright
+    -4.45f, // Velvet Upright
+    0.44f, // Big Room Piano
+    -0.56f, // Dry Grand
+    0.38f, // Night Grand
+    -3.42f, // Stage Upright
+    -2.04f, // 90s House Piano
+    -2.44f, // Vogue Stab
+    -1.11f, // Rave Piano
+    -0.39f, // Octave Stab
+    -2.19f, // Anthem Piano
+    2.17f, // Garage Piano
+    -2.48f, // Filter Piano
+    -3.41f, // Organ-Piano
+    -1.24f, // Hands Up Piano
+    2.80f, // Bounce Keys
+    -3.10f, // Tech Stab
+    -1.32f, // Rubber Keys
+    2.00f, // Offbeat Organ
+    2.08f, // Bayside Keys
     -4.85f, // Pluck Chords
-    0.44f, // Juno Stab
-    -2.34f, // Minimal Pluck
+    0.43f, // Juno Stab
+    -2.33f, // Minimal Pluck
     -0.66f, // Hollow Stab
-    1.78f, // Devotion Keys
-    -5.72f, // Deep Rhodes
-    -5.50f, // Chandler Keys
-    -3.85f, // Wurli
-    -2.24f, // Wurli Drive
-    -3.53f, // CP80
-    -7.86f, // Pianet
+    3.13f, // Devotion Keys
+    -5.71f, // Deep Rhodes
+    -5.48f, // Chandler Keys
+    -3.82f, // Wurli
+    -3.38f, // Wurli Drive
+    -3.51f, // CP80
+    -7.45f, // Pianet
     -6.34f, // FM Piano
-    -4.00f, // LA Piano
-    -4.45f, // Tremolo Rhodes
-    -2.66f, // CP Chorus
-    -5.19f, // Soft Keys
-    0.35f, // Dream Piano
-    -6.05f, // Lo-fi Keys
-    -6.15f, // Glass Keys
+    -4.22f, // LA Piano
+    -4.44f, // Tremolo Rhodes
+    -2.63f, // CP Chorus
+    -4.48f, // Soft Keys
+    0.43f, // Dream Piano
+    -5.30f, // Lo-fi Keys
+    -6.14f, // Glass Keys
     -6.03f, // Bedroom Rhodes
-    -0.30f, // Mist Piano
-    -2.61f, // Night Wurli
-    -4.80f, // Music Box Keys
-    -2.33f, // Apologise Keys
-    0.30f, // Shaky Piano
-    -5.63f, // Warble Keys
-    -6.50f, // Tape Upright
-    1.79f, // Tremolo Piano
-    -6.14f, // Wobble Rhodes
-    -0.43f, // Vinyl Piano
-    -0.78f, // Detuned Grand
-    -4.49f, // Seasick Keys
-    -5.87f, // Organ Bass Stab
+    0.25f, // Mist Piano
+    -3.52f, // Night Wurli
+    -4.90f, // Music Box Keys
+    -3.25f, // Apologise Keys
+    0.25f, // Shaky Piano
+    -6.01f, // Warble Keys
+    -5.79f, // Tape Upright
+    2.08f, // Tremolo Piano
+    -6.12f, // Wobble Rhodes
+    -0.35f, // Vinyl Piano
+    0.04f, // Detuned Grand
+    -4.26f, // Seasick Keys
+    -5.86f, // Organ Bass Stab
     -7.75f, // Gospel Organ
     -5.30f, // Deep Chord
-    2.07f, // Garage Organ
-    -7.08f, // Pad Chords
-    -2.46f, // Organ Bass
-    -7.07f, // Garage Organ Bass
-    -6.14f, // Acid 303
+    0.01f, // Garage Organ
+    -6.98f, // Pad Chords
+    -2.43f, // Organ Bass
+    -7.05f, // Garage Organ Bass
+    -6.13f, // Acid 303
     -8.27f, // Acid Soft
-    -9.26f, // Sub Bass
-    -5.66f, // Rubber Bass
-    -7.24f, // Moog Bass
+    -9.25f, // Sub Bass
+    -5.64f, // Rubber Bass
+    -7.22f, // Moog Bass
     3.69f, // Rolling Bass
-    -1.57f, // Offbeat Bass
-    -7.67f, // Reese
-    -7.79f, // Speed Garage Wobble
-    -2.67f, // FM Bass
-    -5.40f, // Garage FM Bass
-    -7.81f, // Deep Sine Bass
-    -0.85f, // Pluck Bass
-    -6.67f, // Bassline House
-    1.59f, // Donk Bass
-    -7.22f, // Juno Bass
-    -5.43f, // Wub Organ Bass
-    -7.28f, // Hoover Bass
-    1.08f, // Tech Sub Pluck
+    -1.55f, // Offbeat Bass
+    -7.64f, // Reese
+    -7.76f, // Speed Garage Wobble
+    -2.66f, // FM Bass
+    -3.47f, // Garage FM Bass
+    -7.79f, // Deep Sine Bass
+    -0.84f, // Pluck Bass
+    -6.64f, // Bassline House
+    1.60f, // Donk Bass
+    -7.21f, // Juno Bass
+    -5.42f, // Wub Organ Bass
+    -7.19f, // Hoover Bass
+    1.09f, // Tech Sub Pluck
     0.35f, // Minimal Bass
 };
 }

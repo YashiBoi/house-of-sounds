@@ -34,7 +34,7 @@ inline void delay(P p, float mix, int div = 1, float fb = 0.3f) { p[dlMix] = mix
 inline void shake(P p, float tremAmt, int div, float pan, float wowC, float flut) { p[trem] = tremAmt; p[tremDiv] = (float) div; p[autoPan] = pan; p[wow] = wowC; p[flutter] = flut; }
 inline void bass(P p, float glideT = 0.06f) { p[mono] = 1; p[glide] = glideT; p[velSens] = 0.35f; p[lowCut] = 30.f; } // nothing useful lives under 30 Hz
 inline void m1(P p) { // 90s house piano core: bright, thin, compressed
-    piano(p, Grand, 0.85f); eq(p, 180, 11000, 5); p[comp] = 0.6f; fm(p, 0.08f, 1.f, 0.35f, 0.25f, 0.1f, 0.25f); p[velSens] = 0.35f; p[smpHard] = 0.3f;
+    piano(p, Grand, 0.85f); eq(p, 180, 18000, 9); p[comp] = 0.6f; fm(p, 0.08f, 1.f, 0.35f, 0.25f, 0.1f, 0.25f); p[velSens] = 0.35f; p[smpHard] = 0.7f;
 }
 inline void epBody(P p) { amp(p, 0.002f, 3.f, 0.f, 0.3f); fm(p, 0.55f, 1.f, 0.18f, 1.2f, 0.f, 0.45f); osc1(p, Sine, 0.f); }
 inline void bassAmp(P p, float d, float s, float r = 0.06f) { amp(p, 0.002f, d, s, r); }
@@ -44,16 +44,16 @@ inline const std::vector<PresetDef>& factoryPresets() {
     using namespace pb;
     static const std::vector<PresetDef> L = {
     // ---------------- 0 Living Room: solid pianos ----------------
-    { "House Grand", 0, T90s | TDeep, [](P p) { piano(p, Grand); eq(p, 90, 20000, 3); p[comp] = 0.35f; verb(p, 0.08f, 0.3f); }, "Bright, solid grand. Start here." },
-    { "Solid Chords", 0, T90s | TTech, [](P p) { piano(p, Grand); eq(p, 160, 15000, 4); p[comp] = 0.55f; p[velSens] = 0.45f; }, "Low cut + presence: sits on top of a mix." },
-    { "Rally Keys", 0, TDeep | TTech, [](P p) { piano(p, Grand); eq(p, 120, 18000, 2.5f); p[comp] = 0.45f; p[smpHard] = 0.25f; verb(p, 0.1f, 0.25f); }, "Clean, punchy grand with a short room." },
+    { "House Grand", 0, T90s | TDeep, [](P p) { piano(p, Grand); eq(p, 90, 20000, 5); p[smpHard] = 0.45f; p[comp] = 0.35f; verb(p, 0.08f, 0.3f); }, "Bright, solid grand. Start here." },
+    { "Solid Chords", 0, T90s | TTech, [](P p) { piano(p, Grand); eq(p, 160, 18000, 7); p[smpHard] = 0.5f; p[comp] = 0.55f; p[velSens] = 0.45f; }, "Low cut + presence: sits on top of a mix." },
+    { "Rally Keys", 0, TDeep | TTech, [](P p) { piano(p, Grand); eq(p, 120, 18000, 6); p[comp] = 0.45f; p[smpHard] = 0.55f; verb(p, 0.1f, 0.25f); }, "Clean, punchy grand with a short room." },
     { "Wide Grand", 0, TDeep, [](P p) { piano(p, Grand, 0.75f); layer2(p, 0.35f, 0, 6.f); eq(p, 100, 19000, 3); p[width] = 1.4f; chorus(p, 1, 0.2f); verb(p, 0.12f, 0.35f); }, "Mono body plus a bright, wider copy." },
     { "Warm Upright", 0, TDeep | TChill, [](P p) { piano(p, Upright); eq(p, 60, 9000, 0); verb(p, 0.1f, 0.3f); }, "Darker living-room upright." },
     { "Velvet Upright", 0, TChill, [](P p) { piano(p, Upright); eq(p, 50, 6000, -2); p[velSens] = 0.8f; amp(p, 0.004f, 10, 1, 0.5f); verb(p, 0.12f, 0.35f); }, "Soft, felt-like upright." },
     { "Big Room Piano", 0, T90s, [](P p) { piano(p, Grand); eq(p, 100, 20000, 2); verb(p, 0.35f, 0.85f); delay(p, 0.08f, 2, 0.25f); }, "Grand in a big hall, for breakdowns." },
     { "Dry Grand", 0, T90s | TDeep | TTech | TUkg, [](P p) { piano(p, Grand); }, "The plain grand: no effects at all." },
     { "Night Grand", 0, TDeep | TChill, [](P p) { piano(p, Grand); eq(p, 70, 5500, -1); p[velSens] = 0.75f; verb(p, 0.15f, 0.5f); }, "Dark, mellow grand." },
-    { "Stage Upright", 0, TDeep | TUkg, [](P p) { piano(p, Upright); eq(p, 130, 16000, 4); p[comp] = 0.5f; p[smpHard] = 0.2f; }, "Upright made bright and forward." },
+    { "Stage Upright", 0, TDeep | TUkg, [](P p) { piano(p, Upright); eq(p, 130, 18000, 8); p[comp] = 0.5f; p[smpHard] = 0.7f; }, "Upright made bright and forward." },
     // ---------------- 1 Piano House: 90s stabs ----------------
     { "90s House Piano", 1, T90s, [](P p) { m1(p); verb(p, 0.06f, 0.3f); }, "Bright, thin, compressed. M1-style stab." },
     { "Vogue Stab", 1, T90s, [](P p) { m1(p); p[fixedVel] = 1; stab(p, 0.9f, 0.12f); }, "Every hit at full velocity, short and hard." },
@@ -65,23 +65,23 @@ inline const std::vector<PresetDef>& factoryPresets() {
     { "Organ-Piano", 1, T90s, [](P p) { m1(p); osc1(p, Organ, 0.28f); amp(p, 0.002f, 4, 0.4f, 0.2f); }, "Piano layered with organ, 90s style." },
     { "Hands Up Piano", 1, T90s, [](P p) { m1(p); layer2(p, 0.35f, -12); delay(p, 0.12f, 2, 0.3f); verb(p, 0.12f, 0.4f); }, "Piano plus a lower octave and a dotted delay." },
     // ---------------- 2 Bouncy Keys ----------------
-    { "Bounce Keys", 2, TTech | TDeep, [](P p) { piano(p, Grand, 0.8f); osc1(p, Organ, 0.3f); stab(p, 0.32f, 0.08f); eq(p, 150, 14000, 3); p[comp] = 0.5f; }, "Short plucky piano-organ stab." },
+    { "Bounce Keys", 2, TTech | TDeep, [](P p) { piano(p, Grand, 0.8f); p[smpHard] = 0.35f; osc1(p, Organ, 0.3f); stab(p, 0.32f, 0.08f); eq(p, 150, 14000, 3); p[comp] = 0.5f; }, "Short plucky piano-organ stab." },
     { "Tech Stab", 2, TTech, [](P p) { osc1(p, Saw, 0.7f, 0, 3, 0.25f); osc2(p, Square, 0.3f, 1); filt(p, LP24, 600, 0.25f, 0.55f, 0.4f); fenv(p, 0.001f, 0.18f, 0, 0.1f); stab(p, 0.25f, 0.08f); chorus(p, 1, 0.3f); }, "Plucky chord stab, short decay." },
     { "Rubber Keys", 2, TTech | TDeep, [](P p) { piano(p, Pianet, 0.9f); p[blip] = 2.f; stab(p, 0.35f, 0.1f); p[comp] = 0.5f; }, "Bouncy keys with a tiny pitch blip on the attack." },
     { "Offbeat Organ", 2, TTech | T90s, [](P p) { osc1(p, Organ, 0.8f); stab(p, 0.2f, 0.06f); chorus(p, 1, 0.3f); eq(p, 200, 12000, 2); }, "Short organ stab for offbeat chords." },
-    { "Bayside Keys", 2, TTech, [](P p) { piano(p, Grand, 0.8f); fm(p, 0.25f, 2.f, 0.4f, 0.2f, 0.f, 0.3f); stab(p, 0.4f, 0.1f); eq(p, 170, 15000, 5); p[pump] = 0.35f; p[comp] = 0.5f; }, "Bright stab, pump on." },
+    { "Bayside Keys", 2, TTech, [](P p) { piano(p, Grand, 0.8f); p[smpHard] = 0.45f; fm(p, 0.25f, 2.f, 0.4f, 0.2f, 0.f, 0.3f); stab(p, 0.4f, 0.1f); eq(p, 170, 15000, 5); p[pump] = 0.35f; p[comp] = 0.5f; }, "Bright stab, pump on." },
     { "Pluck Chords", 2, TTech | TDeep, [](P p) { osc1(p, Saw, 0.6f, 0, 2, 0.15f); osc2(p, Tri, 0.4f, 1); filt(p, LP12, 900, 0.15f, 0.6f, 0.4f); fenv(p, 0.001f, 0.25f, 0, 0.1f); stab(p, 0.5f, 0.12f); verb(p, 0.1f, 0.3f); }, "Synth pluck chord stab." },
     { "Juno Stab", 2, T90s | TDeep, [](P p) { osc1(p, Saw, 0.7f, 0, 1); osc2(p, Pulse, 0.35f); filt(p, LP24, 1400, 0.2f, 0.35f, 0.4f); fenv(p, 0.001f, 0.3f, 0.2f, 0.2f); stab(p, 0.5f, 0.15f); chorus(p, 1, 0.65f); }, "Saw chord stab with Juno chorus I." },
     { "Minimal Pluck", 2, TTech, [](P p) { osc1(p, Square, 0.6f); filt(p, LP12, 500, 0.3f, 0.65f, 0.5f); fenv(p, 0.001f, 0.09f, 0, 0.05f); stab(p, 0.15f, 0.05f); eq(p, 250); }, "Dry, thin and short." },
     { "Hollow Stab", 2, TTech | TUkg, [](P p) { osc1(p, Square, 0.6f); osc2(p, Square, 0.3f, 1); filt(p, BP, 1100, 0.3f, 0.3f, 0.5f); fenv(p, 0.001f, 0.2f, 0, 0.1f); stab(p, 0.3f, 0.08f); }, "Square-wave band-pass stab." },
-    { "Devotion Keys", 2, TTech | TDeep, [](P p) { piano(p, Upright, 0.8f); osc1(p, Organ, 0.22f); stab(p, 0.5f, 0.1f); eq(p, 160, 14000, 4); p[comp] = 0.55f; p[pump] = 0.25f; }, "Upright-organ bounce keys with light pump." },
+    { "Devotion Keys", 2, TTech | TDeep, [](P p) { piano(p, Grand, 0.8f); p[smpHard] = 0.4f; osc1(p, Organ, 0.22f); stab(p, 0.5f, 0.1f); eq(p, 160, 14000, 4); p[comp] = 0.55f; p[pump] = 0.25f; }, "Upright-organ bounce keys with light pump." },
     // ---------------- 3 Studio: electric pianos ----------------
     { "Deep Rhodes", 3, TDeep, [](P p) { epBody(p); p[fmTine] = 0.35f; chorus(p, 1, 0.3f); eq(p, 80, 9000, 0); p[velSens] = 0.75f; }, "Warm tine e-piano. Try minor 7th/9th chords." },
     { "Chandler Keys", 3, TDeep, [](P p) { epBody(p); chorus(p, 2, 0.45f); verb(p, 0.12f, 0.35f); p[velSens] = 0.7f; }, "Rhodes-style keys with soft chorus." },
     { "Wurli", 3, TDeep | TChill, [](P p) { piano(p, Wurli); eq(p, 60, 16000, 1); }, "Sampled Wurlitzer EP200." },
     { "Wurli Drive", 3, TDeep | TTech, [](P p) { piano(p, Wurli); p[vDrive] = 0.45f; eq(p, 90, 12000, 2); p[comp] = 0.3f; }, "Wurlitzer with gentle overdrive." },
     { "CP80", 3, T90s | TDeep, [](P p) { piano(p, CP80); eq(p, 70, 18000, 1.5f); }, "Sampled Yamaha CP80 electric grand." },
-    { "Pianet", 3, TDeep | TTech, [](P p) { piano(p, Pianet); eq(p, 90); }, "Sampled Hohner Pianet T: short and bright." },
+    { "Pianet", 3, TDeep | TTech, [](P p) { piano(p, Pianet); eq(p, 90, 20000, 3); p[smpHard] = 0.3f; }, "Sampled Hohner Pianet T: short and bright." },
     { "FM Piano", 3, T90s, [](P p) { amp(p, 0.002f, 2.5f, 0, 0.25f); fm(p, 0.6f, 1.f, 0.35f, 0.6f, 0.1f, 0.6f); p[velSens] = 0.7f; }, "DX7-style bell e-piano." },
     { "LA Piano", 3, T90s, [](P p) { piano(p, Grand, 0.7f); fm(p, 0.35f, 1.f, 0.3f, 0.7f, 0.05f, 0.5f); chorus(p, 2, 0.35f); verb(p, 0.15f, 0.4f); }, "FM e-piano layered with grand: the classic layer." },
     { "Tremolo Rhodes", 3, TDeep | TChill, [](P p) { epBody(p); shake(p, 0.45f, 1, 0.5f, 0, 0); p[tremDiv] = 3; }, "E-piano with synced tremolo and stereo pan." },
@@ -93,7 +93,8 @@ inline const std::vector<PresetDef>& factoryPresets() {
     { "Glass Keys", 4, TChill, [](P p) { amp(p, 0.004f, 3.f, 0, 0.5f); fm(p, 0.5f, 3.f, 0.22f, 1.f, 0.f, 0.3f); chorus(p, 2, 0.4f); verb(p, 0.25f, 0.6f); }, "Soft, airy FM e-piano." },
     { "Bedroom Rhodes", 4, TChill | TDeep, [](P p) { epBody(p); p[fmTine] = 0.15f; eq(p, 60, 4500, -2); chorus(p, 1, 0.35f); }, "Muted Rhodes, low tone." },
     { "Mist Piano", 4, TChill, [](P p) { piano(p, Grand, 0.8f); osc1(p, Tri, 0.12f, 0, 3, 0.3f); filt(p, LP12, 1800); amp(p, 0.05f, 10, 1, 0.9f); verb(p, 0.3f, 0.7f); }, "Piano plus a soft pad." },
-    { "Night Wurli", 4, TChill | TDeep, [](P p) { piano(p, Wurli); eq(p, 50, 5000, -1); verb(p, 0.2f, 0.5f); shake(p, 0.15f, 2, 0.2f, 0, 0); }, "Dark, slow Wurlitzer." },
+    { "Night Wurli", 4, TChill | TDeep, [](P p) { piano(p, Wurli); fm(p, 0.18f, 1.f, 0.1f, 1.5f); // a soft FM body carries held chords after the Wurli sample fades
+         eq(p, 50, 5000, -1); verb(p, 0.2f, 0.5f); shake(p, 0.15f, 2, 0.2f, 0, 0); }, "Dark, slow Wurlitzer." },
     { "Music Box Keys", 4, TChill, [](P p) { piano(p, Pianet, 0.6f); fm(p, 0.35f, 4.f, 0.2f, 0.4f, 0.f, 0.4f); layer2(p, 0.4f, 12); eq(p, 300); verb(p, 0.25f, 0.6f); }, "High and delicate." },
     { "Apologise Keys", 4, TChill | TUkg, [](P p) { piano(p, Upright); eq(p, 90, 7500, 0); p[comp] = 0.3f; verb(p, 0.18f, 0.45f); shake(p, 0, 3, 0.15f, 2, 0.4f); }, "Chill garage keys: soft, slightly worn." },
     // ---------------- 5 Shaky Keys ----------------
@@ -124,7 +125,7 @@ inline const std::vector<PresetDef>& factoryPresets() {
     { "Reese", 7, TUkg, [](P p) { bass(p, 0.06f); osc1(p, Saw, 0.6f); osc2(p, Saw, 0.6f, 0, 0, 40); filt(p, LP24, 1200, 0.15f); bassAmp(p, 1, 1, 0.024f); p[subLevel] = 0.35f; }, "Two saws detuned ~40 cents, UKG/speed garage." },
     { "Speed Garage Wobble", 7, TUkg, [](P p) { bass(p, 0.06f); osc1(p, Saw, 0.6f); osc2(p, Saw, 0.6f, 0, 0, 22); p[subLevel] = 0.4f; filt(p, LP24, 380, 0.45f, 0.f, 0.3f); p[fWob] = 0.55f; p[fWobDiv] = 1; p[vDrive] = 0.35f; bassAmp(p, 1, 1, 0.05f); }, "Reese with a tempo-synced 1/8 filter wobble." },
     { "FM Bass", 7, T90s, [](P p) { bass(p, 0.04f); bassAmp(p, 0.5f, 0.4f, 0.06f); fm(p, 0.8f, 1.f, 0.45f, 0.2f, 0.35f); p[subLevel] = 0.3f; }, "Solid/Lately-style FM bass: velocity sets the snap." },
-    { "Garage FM Bass", 7, TUkg, [](P p) { bass(p, 0.04f); bassAmp(p, 0.37f, 0.2f, 0.05f); fm(p, 0.7f, 1.f, 0.55f, 0.21f, 0.2f); osc1(p, Sine, 0.4f, 3); p[subLevel] = 0.4f; filt(p, LP12, 1200, 0.5f, 0.35f, 0.3f); fenv(p, 0.215f, 0.17f, 0, 0.05f); }, "FM bass with a filter envelope (UK bassline)." },
+    { "Garage FM Bass", 7, TUkg, [](P p) { bass(p, 0.04f); bassAmp(p, 0.37f, 0.2f, 0.05f); fm(p, 0.7f, 1.f, 0.55f, 0.21f, 0.2f); osc2(p, Sine, 0.3f, 3); p[subLevel] = 0.4f; filt(p, LP12, 1200, 0.5f, 0.35f, 0.3f); fenv(p, 0.215f, 0.17f, 0, 0.05f); }, "FM bass with a filter envelope (UK bassline)." },
     { "Deep Sine Bass", 7, TDeep, [](P p) { bass(p, 0.05f); osc1(p, Sine, 0.9f); p[vDrive] = 0.25f; bassAmp(p, 0.8f, 0.8f, 0.05f); }, "Sine with soft drive so it reads on small speakers." },
     { "Pluck Bass", 7, TTech | TDeep, [](P p) { bass(p, 0.03f); osc1(p, Square, 0.6f); p[subLevel] = 0.4f; filt(p, LP12, 400, 0.3f, 0.6f, 0.3f); fenv(p, 0.001f, 0.1f, 0, 0.05f); bassAmp(p, 0.22f, 0.f); }, "Short and punchy." },
     { "Bassline House", 7, TUkg, [](P p) { bass(p, 0.07f); osc1(p, Saw, 0.6f, 0, 3, 0.3f); osc2(p, Square, 0.4f, 1); filt(p, LP24, 900, 0.35f, 0.3f, 0.4f); fenv(p, 0.001f, 0.2f, 0.4f, 0.1f); p[vDrive] = 0.5f; p[subLevel] = 0.45f; bassAmp(p, 1, 1); }, "Mid-heavy, detuned, distorted (bassline house)." },

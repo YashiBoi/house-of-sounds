@@ -76,6 +76,9 @@ HouseProcessor::HouseProcessor()
     loadFactoryPreset(0);
     missing = !bank->hasRoot();
     syncPacks();
+    // Load the other pianos in the background too (about 40 MB of FLAC, ~1 s on one core), so automating the
+    // Piano or Preset parameter never lands on a piano that is not loaded yet.
+    if (!missing) for (int i = 1; i < kNumInst; ++i) bank->request(i, [](const SamplePack*) {});
     startTimerHz(15);
 }
 HouseProcessor::~HouseProcessor() { stopTimer(); apvts.removeParameterListener("preset", this); cancelPendingUpdate(); }
@@ -90,7 +93,10 @@ void HouseProcessor::syncPacks() {
     bool busy = false;
     for (int i = 1; i < kNumInst; ++i) {
         if (auto* pk = bank->get(i)) { if (engine.packs[i].load() != pk) engine.setPack(i, pk); }
-        else if (i == inst && !missing) { bank->request(i, [](const SamplePack*) {}); busy = true; }
+        else if (i == inst && !missing) {
+            if (bank->hasFailed(i)) { missing = true; continue; } // shown on the sign board; never retried in a loop
+            bank->request(i, [](const SamplePack*) {}); busy = true;
+        }
     }
     loadingNow = busy;
 }
@@ -113,6 +119,10 @@ void HouseProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
     buffer.clear();
+    if (isNonRealtime()) { // offline export: a piano switched by automation must be loaded before its notes play
+        int inst = (int) snapshot[smpInst];
+        if (inst > 0 && !missing && engine.packs[inst].load() == nullptr) engine.setPack(inst, bank->loadNow(inst));
+    }
     float* L = buffer.getWritePointer(0);
     float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : L;
     int pos = 0, n = buffer.getNumSamples();
@@ -160,9 +170,9 @@ void HouseProcessor::loadFactoryPreset(int index) {
     applyPreset(index, v, kPresetGainsDb);
     setAllParams(v, false);
     currentPreset = index; presetName = L[(size_t) index].name;
+    history.clear(); historyNames.clear();
     if (auto* pp = apvts.getParameter("preset")) { applyingPreset = true; pp->setValueNotifyingHost(pp->convertTo0to1((float) index)); applyingPreset = false; }
-    syncPacks();
-    if (onPresetChanged) onPresetChanged();
+    notifyUi();
 }
 
 // Surprise: nudges tone, wobble, space and envelope around the current preset. Never changes the
@@ -170,6 +180,8 @@ void HouseProcessor::loadFactoryPreset(int index) {
 void HouseProcessor::surprise() {
     float v[kNumParams];
     for (int i = 0; i < kNumParams; ++i) v[i] = raw[(size_t) i]->load();
+    history.emplace_back(v, v + kNumParams); historyNames.push_back(presetName);
+    if (history.size() > 20) { history.erase(history.begin()); historyNames.erase(historyNames.begin()); }
     applyPreset(currentPreset, v, kPresetGainsDb);
     auto nudge = [&](int id, float amt) {
         const auto& pi = paramTable()[id];
@@ -192,10 +204,67 @@ void HouseProcessor::surprise() {
     if (onPresetChanged) onPresetChanged();
 }
 
+// The editor is told on the message thread only; hosts may restore state from another thread.
+void HouseProcessor::notifyUi() {
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread()) { syncPacks(); if (onPresetChanged) onPresetChanged(); }
+    else { uiDirty = true; triggerAsyncUpdate(); }
+}
+
+bool HouseProcessor::undoSurprise() {
+    if (history.empty()) return false;
+    setAllParams(history.back().data(), false);
+    presetName = historyNames.back();
+    history.pop_back(); historyNames.pop_back();
+    if (onPresetChanged) onPresetChanged();
+    return true;
+}
+
+// ---- the user's own sounds: one small JSON file each, in ~/Library/Application Support/House of Sounds/My Sounds
+juce::Array<juce::File> HouseProcessor::userPresets() const {
+    auto a = userFolder().getChildFile("My Sounds").findChildFiles(juce::File::findFiles, false, "*.hos");
+    a.sort();
+    return a;
+}
+bool HouseProcessor::saveUserPreset(const juce::String& name) {
+    auto clean = juce::File::createLegalFileName(name.trim());
+    if (clean.isEmpty()) return false;
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("name", name.trim()); obj->setProperty("format", 1);
+    obj->setProperty("basedOn", juce::String(factoryPresets()[(size_t) currentPreset].name));
+    auto* ps = new juce::DynamicObject();
+    const ParamInfo* t = paramTable();
+    for (int i = 0; i < kNumParams; ++i) if (!isGlobalParam(i)) ps->setProperty(t[i].id, raw[(size_t) i]->load());
+    obj->setProperty("params", juce::var(ps));
+    auto dir = userFolder().getChildFile("My Sounds"); dir.createDirectory();
+    bool ok = dir.getChildFile(clean + ".hos").replaceWithText(juce::JSON::toString(juce::var(obj)));
+    if (ok) { presetName = name.trim(); if (onPresetChanged) onPresetChanged(); }
+    return ok;
+}
+bool HouseProcessor::loadUserPreset(const juce::File& f) {
+    auto v = juce::JSON::parse(f.loadFileAsString());
+    auto* ps = v["params"].getDynamicObject();
+    if (!ps) return false; // not a House of Sounds file: leave everything as it is
+    const ParamInfo* t = paramTable();
+    float vals[kNumParams];
+    for (int i = 0; i < kNumParams; ++i) {
+        vals[i] = raw[(size_t) i]->load();
+        if (isGlobalParam(i)) continue;
+        vals[i] = t[i].def;
+        if (ps->hasProperty(t[i].id)) vals[i] = juce::jlimit(t[i].min, t[i].max, (float) (double) ps->getProperty(t[i].id)); // out-of-range values are clamped
+    }
+    setAllParams(vals, false);
+    presetName = v["name"].toString().isEmpty() ? f.getFileNameWithoutExtension() : v["name"].toString();
+    history.clear(); historyNames.clear();
+    syncPacks();
+    if (onPresetChanged) onPresetChanged();
+    return true;
+}
+
 void HouseProcessor::parameterChanged(const juce::String& id, float v) {
     if (id == "preset" && !applyingPreset) { pendingPreset = (int) std::round(v); triggerAsyncUpdate(); }
 }
 void HouseProcessor::handleAsyncUpdate() {
+    if (uiDirty.exchange(false)) { syncPacks(); if (onPresetChanged) onPresetChanged(); }
     int p = pendingPreset.exchange(-1);
     if (p >= 0 && p != currentPreset) loadFactoryPreset(p);
     else if (p >= 0 && onPresetChanged) onPresetChanged();
@@ -242,8 +311,7 @@ void HouseProcessor::setStateInformation(const void* data, int size) {
             applyingPreset = false;
             presetName = apvts.state.getProperty("presetName", presetName).toString();
             currentPreset = juce::jlimit(0, getNumPrograms() - 1, (int) apvts.state.getProperty("presetIndex", currentPreset));
-            syncPacks();
-            if (onPresetChanged) onPresetChanged();
+            notifyUi();
         }
     }
 }
