@@ -1,11 +1,11 @@
 House of Sounds -- house pianos, keys and basses (VST3 + AU, Mac)
 
 Install
-1. Easiest: download "House of Sounds Installer.pkg" from the release page. Right-click it > Open > Open
-   (macOS asks once because the installer is not signed by a paid Apple account), then click through.
-   On newer macOS, if there is no Open button: System Settings > Privacy & Security > Open Anyway.
+1. Easiest: download "House of Sounds Installer.pkg" from the release page. Double-click it. macOS blocks it once
+   (it is not signed by a paid Apple account): open System Settings > Privacy & Security, click Open Anyway, then click through.
+   It also removes an older copy installed by the .command script.
 2. Or from this zip: double-click Install_House_of_Sounds.command (same right-click > Open the first time).
-   Use one method only, or FL may list the plugin twice.
+   Use the installer if you can; the script is the fallback.
 3. In FL Studio: Options > Manage plugins > Find installed plugins, then tick House of Sounds.
 
 How to use it

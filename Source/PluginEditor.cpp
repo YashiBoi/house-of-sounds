@@ -339,7 +339,9 @@ void PresetShelf::paintListBoxItem(int row, juce::Graphics& g, int w, int h, boo
     juce::String tags; for (int t = 0; t < kNumTags; ++t) if (pd.tags & (1 << t)) tags << kTagNames[t] << "  ";
     if (global()) tags = juce::String(kRooms[pd.room]) + "   " + tags;
     g.setColour(ui::dim); g.setFont(look.text(13.f));
-    g.drawText(tags.trim(), 54 + (int) nw + 14, 0, w - (int) nw - 80, h, juce::Justification::centredLeft);
+    // tags sit in one column so they read as data, not as part of the name
+    int tx = juce::jmax(260, 54 + (int) nw + 14);
+    g.drawText(tags.trim(), tx, 0, w - tx - 8, h, juce::Justification::centredLeft);
 }
 void PresetShelf::loadRow(int row) {
     if (row < 0 || row >= (int) items.size()) return;
@@ -470,8 +472,7 @@ void FrontDoor::paint(juce::Graphics& g) {
     auto lampPos = juce::Point<float>(d.getRight() + 12.f, d.getY() + 26.f);
     bool on = proc.previewing();
     if (on) { g.setGradientFill(juce::ColourGradient(ui::lamp.withAlpha(0.35f), lampPos.x, lampPos.y, ui::lamp.withAlpha(0.f), lampPos.x + 30.f, lampPos.y, true)); g.fillEllipse(lampPos.x - 30.f, lampPos.y - 30.f, 60.f, 60.f); }
-    g.setColour(juce::Colour(0xff1b1714)); g.fillRect(lampPos.x - 1.f, lampPos.y - 14.f, 2.f, 8.f);
-    g.setColour(on ? ui::lamp : juce::Colour(0xff6b5a44)); g.fillRoundedRectangle(lampPos.x - 4.f, lampPos.y - 6.f, 8.f, 11.f, 2.f);
+    if (on) { g.setColour(ui::lamp); g.fillRoundedRectangle(lampPos.x - 4.f, lampPos.y - 6.f, 8.f, 11.f, 2.f); }
     // brass plaque inside the door, below the arch, sized to its text
     auto pf = look.text(12.f, true); juce::String pt = dragging ? "drop in FL" : "drag chords";
     float pw = juce::GlyphArrangement::getStringWidth(pf, pt) + 12.f;
@@ -555,8 +556,8 @@ Basement::Basement(HouseProcessor& p, HouseLook& l) : keys(p.keyboardState, juce
     int n = 0; auto names = choiceNames(roomSpace, n);
     for (int i = 0; i < n; ++i) roomBox.addItem(names[i], i + 1);
     roomAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "roomSpace", roomBox);
-    roomBox.setTooltip("Room sound: every room is an acoustic space. Move this sound into another room to hear it there.");
-    roomBox.setTitle("Room sound");
+    roomBox.setTooltip("Acoustics: play this sound as if it were in another room of the house (EQ, space, glue). It does not change the sound itself.");
+    roomBox.setTitle("Acoustics");
     addAndMakeVisible(roomBox);
     for (auto* b : { &octDown, &octUp }) { b->getProperties().set("flat", true); b->getProperties().set("size", 18.0); addAndMakeVisible(b); }
     octDown.setTooltip("Keyboard octave down"); octUp.setTooltip("Keyboard octave up");
@@ -605,7 +606,7 @@ void Basement::paint(juce::Graphics& g) {
         if (v != 0) { g.setColour(ui::lamp); g.setFont(look.mono(12.f)); g.drawText((v > 0 ? "+" : "") + juce::String(v), cell.removeFromTop(15), juce::Justification::centred); }
     }
     g.setColour(ui::ink); g.setFont(look.text(14.f, true));
-    g.drawSingleLineText("Room sound", right.getX(), right.getY() + 20);
+    g.drawSingleLineText("Acoustics", right.getX(), right.getY() + 20);
     int vc = right.getRight() - 34;
     g.drawSingleLineText("Volume", vc, right.getY() + 72, juce::Justification::horizontallyCentred);
     g.setColour(ui::lamp); g.setFont(look.mono(12.f));
@@ -730,7 +731,7 @@ void FloorPlan::paint(juce::Graphics& g) {
     g.setColour(ui::ink); g.setFont(look.display(28.f));
     g.drawSingleLineText("Floor plan", 40, 36);
     g.setColour(ui::dim.brighter(0.3f)); g.setFont(look.text(14.f));
-    g.drawSingleLineText("Drag the figure. In a room you hear its sound; in a doorway, a blend of the rooms around it.", 170, 36);
+    g.drawSingleLineText("Drag the figure. You hear every room, weighted by how near you are: centre of a room = mostly that sound.", 170, 36);
     float w[8]; HouseProcessor::morphWeights(proc.morphX, proc.morphY, w);
     for (int r = 0; r < 8; ++r) {
         auto cell = juce::Rectangle<float>(a.getX() + (r % 4) * a.getWidth() / 4.f, a.getY() + (r / 4) * a.getHeight() / 2.f, a.getWidth() / 4.f, a.getHeight() / 2.f);

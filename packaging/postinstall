@@ -1,0 +1,6 @@
+#!/bin/bash
+# Remove an older per-user copy (from Install_House_of_Sounds.command) so FL loads the new one in /Library.
+U=$(stat -f%Su /dev/console)
+H=$(dscl . -read /Users/"$U" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+[ -n "$H" ] && rm -rf "$H/Library/Audio/Plug-Ins/VST3/House of Sounds.vst3" "$H/Library/Audio/Plug-Ins/Components/House of Sounds.component"
+exit 0

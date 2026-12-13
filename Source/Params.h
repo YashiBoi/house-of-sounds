@@ -87,7 +87,7 @@ namespace hos {
     X(mDrive,   "Drive",           -1, 1, 0, 0, "MACRO") \
     X(mAge,     "Age",             0, 1, 0, 0, "MACRO") \
     X(softHit,  "Soft Hit",        0, 1, 0, 0, "MACRO") \
-    X(roomSpace, "Room Sound",     0, 7, 0, 4, "PLAY") \
+    X(roomSpace, "Acoustics",      0, 7, 0, 4, "PLAY") \
     X(volume,   "Volume",          -24, 6, 0, 0, "GLOBAL")
 
 constexpr int kNumMacros = 8; // mTone..softHit are contiguous

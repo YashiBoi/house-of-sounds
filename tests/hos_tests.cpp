@@ -276,12 +276,14 @@ static void t5_macros() {
         float maxStep = 0, maxHf = 0;
         for (int s = 1; s <= 20; ++s) { maxStep = std::max(maxStep, std::fabs(db[(size_t) s] - db[(size_t) s - 1])); maxHf = std::max(maxHf, std::fabs(hf[(size_t) s] - hf[(size_t) s - 1])); }
         float span = std::fabs(db[20] - db[0]) + std::fabs(hf[20] - hf[0]) + (m == 4 ? 0.1f * std::fabs(tl[20] - tl[0]) : 0.f);
-        bool slowStart = paramTable()[aA].def < 0 || [&] { float p[kNumParams]; for (int i = 0; i < kNumParams; ++i) p[i] = paramTable()[i].def; applyPreset(idx, p); return p[aA] >= 0.004f || p[s2Level] + p[smpLevel] < 0.01f; }();
-        if (m == 7) span = std::fabs(hit[20] - hit[0]) + (slowStart ? 1.f : 0.f); // Soft hit only changes the first hit; pads and organs have none to soften
+        bool slowStart = [&] { float p[kNumParams]; for (int i = 0; i < kNumParams; ++i) p[i] = paramTable()[i].def; applyPreset(idx, p); return p[aA] >= 0.004f || p[s2Level] + p[smpLevel] < 0.01f; }();
+        if (m == 7) span = std::fabs(hit[20] - hit[0]); // Soft hit only changes the first hit
         // Soft hit steps through the recorded velocity layers, so it may move in small stairs (body level is matched)
-        float stepLimit = m == 7 ? 4.f : 2.5f;
-        CHECK(maxStep < stepLimit && maxHf < stepLimit, "%s %s: jump of %.2f dB level / %.2f dB brightness in one 5%% step", L[(size_t) idx].name, paramTable()[mTone + m].label, maxStep, maxHf);
+        // Soft hit steps through recorded velocity layers: level stays under 2.5 dB per step (body is matched); brightness may step up to 4 dB
+        CHECK(maxStep < 2.5f && maxHf < (m == 7 ? 4.f : 2.5f), "%s %s: jump of %.2f dB level / %.2f dB brightness in one 5%% step", L[(size_t) idx].name, paramTable()[mTone + m].label, maxStep, maxHf);
         // PUMP/WOBBLE/SPACE move level/time rather than tone; require *some* measurable change
+        // slow-attack pads/organs have no first hit to soften: Soft hit is allowed to do nothing there (stated, not hidden)
+        if (m == 7 && slowStart) continue;
         CHECK(span > 0.25f, "%s %s does nothing audible (%.2f dB)", L[(size_t) idx].name, paramTable()[mTone + m].label, span);
     }
 }
