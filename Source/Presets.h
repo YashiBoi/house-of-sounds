@@ -32,7 +32,7 @@ inline void chorus(P p, int mode, float mix) { p[chMode] = (float) mode; p[chMix
 inline void verb(P p, float mix, float size = 0.4f) { p[rvMix] = mix; p[rvSize] = size; }
 inline void delay(P p, float mix, int div = 1, float fb = 0.3f) { p[dlMix] = mix; p[dlDiv] = (float) div; p[dlFb] = fb; }
 inline void shake(P p, float tremAmt, int div, float pan, float wowC, float flut) { p[trem] = tremAmt; p[tremDiv] = (float) div; p[autoPan] = pan; p[wow] = wowC; p[flutter] = flut; }
-inline void bass(P p, float glideT = 0.06f) { p[mono] = 1; p[glide] = glideT; p[velSens] = 0.35f; }
+inline void bass(P p, float glideT = 0.06f) { p[mono] = 1; p[glide] = glideT; p[velSens] = 0.35f; p[lowCut] = 30.f; } // nothing useful lives under 30 Hz
 inline void m1(P p) { // 90s house piano core: bright, thin, compressed
     piano(p, Grand, 0.85f); eq(p, 180, 11000, 5); p[comp] = 0.6f; fm(p, 0.08f, 1.f, 0.35f, 0.25f, 0.1f, 0.25f); p[velSens] = 0.35f; p[smpHard] = 0.3f;
 }

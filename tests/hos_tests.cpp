@@ -180,6 +180,7 @@ static void t4_tuning() {
         float cents = hz > 0 ? 1200.f * std::log2(hz / f0) : 999.f;
         if (hz > 0) { while (cents < -600.f) cents += 1200.f; while (cents > 600.f) cents -= 1200.f; } // a sub an octave down is still in tune
         CHECK(std::fabs(cents) <= 8.f, "%s (%s) note %d: %.1f cents", L[(size_t) idx].name, what, note, cents);
+        std::printf("  %-16s note %3d  %+5.1f cents\n", L[(size_t) idx].name, note, cents);
         return cents;
     };
     // pianos: every instrument at a sampled key and an in-between (resampled) key
@@ -203,20 +204,21 @@ static void t5_macros() {
     std::vector<int> picks;
     for (int i = 0; i < (int) L.size(); i += gQuick ? 11 : 3) picks.push_back(i);
     for (int idx : picks) for (int m = 0; m < 6; ++m) {
-        std::vector<float> db, hf;
+        std::vector<float> db, hf, tl;
         for (int s = 0; s <= 20; ++s) {
             Engine e; e.prepare(44100); attach(e); setPreset(e, idx);
             e.p[mTone + m] = s / 20.f;
-            auto o = renderEvents(e, phrase(idx), 1.6);
+            auto o = renderEvents(e, phrase(idx), 2.6);
+            { auto x = monoMix(o); tl.push_back(std::max(-90.f, rmsDb(x, (size_t) (2.2 * 44100), x.size()))); } // reverb/delay tail after the phrase
             CHECK(finite(o) && peakOf(o) < 0.999f, "%s %s=%d: not finite or clipping", L[(size_t) idx].name, paramTable()[mTone + m].label, s * 5);
             auto x = monoMix(o);
-            db.push_back(rmsDb(x, 2205, x.size()));
+            db.push_back(rmsDb(x, 2205, (size_t) (1.6 * 44100)));
             std::vector<float> d(x.size()); for (size_t i = 1; i < x.size(); ++i) d[i] = x[i] - x[i - 1]; // brightness proxy
-            hf.push_back(rmsDb(d, 2205, d.size()) - db.back());
+            hf.push_back(rmsDb(d, 2205, (size_t) (1.6 * 44100)) - db.back());
         }
         float maxStep = 0, maxHf = 0;
         for (int s = 1; s <= 20; ++s) { maxStep = std::max(maxStep, std::fabs(db[(size_t) s] - db[(size_t) s - 1])); maxHf = std::max(maxHf, std::fabs(hf[(size_t) s] - hf[(size_t) s - 1])); }
-        float span = std::fabs(db[20] - db[0]) + std::fabs(hf[20] - hf[0]);
+        float span = std::fabs(db[20] - db[0]) + std::fabs(hf[20] - hf[0]) + (m == 4 ? 0.1f * std::fabs(tl[20] - tl[0]) : 0.f);
         CHECK(maxStep < 2.5f && maxHf < 2.5f, "%s %s: jump of %.2f dB level / %.2f dB brightness in one 5%% step", L[(size_t) idx].name, paramTable()[mTone + m].label, maxStep, maxHf);
         // PUMP/WOBBLE/SPACE move level/time rather than tone; require *some* measurable change
         CHECK(span > 0.25f, "%s %s does nothing audible (%.2f dB)", L[(size_t) idx].name, paramTable()[mTone + m].label, span);

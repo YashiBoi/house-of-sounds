@@ -63,27 +63,27 @@ static const float kPresetGainsDb[83] = {
     -5.30f, // Deep Chord
     2.07f, // Garage Organ
     -7.08f, // Pad Chords
-    -2.71f, // Organ Bass
-    -7.29f, // Garage Organ Bass
-    -6.18f, // Acid 303
-    -8.31f, // Acid Soft
-    -9.35f, // Sub Bass
-    -5.71f, // Rubber Bass
-    -7.61f, // Moog Bass
-    3.16f, // Rolling Bass
-    -1.65f, // Offbeat Bass
-    -8.49f, // Reese
-    -8.53f, // Speed Garage Wobble
-    -2.82f, // FM Bass
+    -2.46f, // Organ Bass
+    -7.07f, // Garage Organ Bass
+    -6.14f, // Acid 303
+    -8.27f, // Acid Soft
+    -9.26f, // Sub Bass
+    -5.66f, // Rubber Bass
+    -7.24f, // Moog Bass
+    3.69f, // Rolling Bass
+    -1.57f, // Offbeat Bass
+    -7.67f, // Reese
+    -7.79f, // Speed Garage Wobble
+    -2.67f, // FM Bass
     -5.40f, // Garage FM Bass
-    -7.90f, // Deep Sine Bass
-    -1.32f, // Pluck Bass
-    -7.25f, // Bassline House
-    1.37f, // Donk Bass
-    -7.53f, // Juno Bass
-    -5.80f, // Wub Organ Bass
-    -8.38f, // Hoover Bass
-    0.72f, // Tech Sub Pluck
-    -0.37f, // Minimal Bass
+    -7.81f, // Deep Sine Bass
+    -0.85f, // Pluck Bass
+    -6.67f, // Bassline House
+    1.59f, // Donk Bass
+    -7.22f, // Juno Bass
+    -5.43f, // Wub Organ Bass
+    -7.28f, // Hoover Bass
+    1.08f, // Tech Sub Pluck
+    0.35f, // Minimal Bass
 };
 }
