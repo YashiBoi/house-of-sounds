@@ -6,9 +6,10 @@ using namespace hos;
 
 // ================================================================== look
 HouseLook::HouseLook() {
-    medFace = juce::Typeface::createSystemTypefaceFor(BinaryData::IBMPlexSansCondensedMedium_ttf, BinaryData::IBMPlexSansCondensedMedium_ttfSize);
-    semiFace = juce::Typeface::createSystemTypefaceFor(BinaryData::IBMPlexSansCondensedSemiBold_ttf, BinaryData::IBMPlexSansCondensedSemiBold_ttfSize);
-    monoFace = juce::Typeface::createSystemTypefaceFor(BinaryData::IBMPlexMonoMedium_ttf, BinaryData::IBMPlexMonoMedium_ttfSize);
+    medFace = juce::Typeface::createSystemTypefaceFor(BinaryData::ArchivoMedium_ttf, BinaryData::ArchivoMedium_ttfSize);
+    semiFace = juce::Typeface::createSystemTypefaceFor(BinaryData::ArchivoSemiBold_ttf, BinaryData::ArchivoSemiBold_ttfSize);
+    displayFace = juce::Typeface::createSystemTypefaceFor(BinaryData::BigShouldersDisplayBold_ttf, BinaryData::BigShouldersDisplayBold_ttfSize);
+    monoFace = juce::Typeface::createSystemTypefaceFor(BinaryData::DMMonoMedium_ttf, BinaryData::DMMonoMedium_ttfSize);
     setDefaultSansSerifTypeface(medFace);
     setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     setColour(juce::ComboBox::textColourId, ui::ink);
@@ -52,7 +53,13 @@ void HouseLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, 
     }
     // body: a brass doorknob
     auto k = r.reduced(d * 0.17f);
-    g.setColour(s.isMouseOverOrDragging() ? ui::ink : ui::ink.withAlpha(0.88f)); g.fillEllipse(k);
+    // one light source for the whole plugin: top-left. Knobs cast a shadow down-right and are domed.
+    g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillEllipse(k.translated(1.5f, 3.f).expanded(1.f));
+    g.setColour(juce::Colour(0xff6b5a44)); g.fillEllipse(k.expanded(1.5f)); // brass rim
+    auto top = s.isMouseOverOrDragging() ? juce::Colour(0xfffff6e2) : juce::Colour(0xfff3e8d0);
+    g.setGradientFill(juce::ColourGradient(top, k.getX() + k.getWidth() * 0.3f, k.getY() + k.getHeight() * 0.25f, juce::Colour(0xffb7a785), k.getRight(), k.getBottom(), true));
+    g.fillEllipse(k);
+    g.setColour(juce::Colours::white.withAlpha(0.5f)); g.fillEllipse(k.getX() + k.getWidth() * 0.22f, k.getY() + k.getHeight() * 0.14f, k.getWidth() * 0.28f, k.getHeight() * 0.16f);
     bool changed = std::fabs(s.getValue() - s.getDoubleClickReturnValue()) > 1e-3;
     g.setColour(changed ? ui::lamp.darker(0.35f) : ui::night);
     juce::Point<float> p1 = c.getPointOnCircumference(k.getWidth() * 0.12f, ang), p2 = c.getPointOnCircumference(k.getWidth() * 0.42f, ang);
@@ -84,9 +91,13 @@ void HouseLook::drawButtonBackground(juce::Graphics& g, juce::Button& b, const j
         return;
     }
     bool on = b.getToggleState();
-    g.setColour(on ? ui::lamp : (down ? ui::line : (hl ? ui::line.brighter(0.15f) : ui::night.withAlpha(0.55f))));
-    g.fillRect(r);
-    g.setColour(on ? ui::lamp : ui::line.brighter(0.4f)); g.drawRect(r, 1.f);
+    // raised plate: shadow below, lighter top edge, darker bottom (pressed = flips)
+    g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r.translated(0.f, 2.f), 3.f);
+    auto c0 = on ? ui::lamp.brighter(0.1f) : juce::Colour(0xff3a332d).brighter(hl ? 0.15f : 0.f), c1 = on ? ui::lamp.darker(0.25f) : juce::Colour(0xff221d1a);
+    g.setGradientFill(juce::ColourGradient(down ? c1 : c0, 0, r.getY(), down ? c0 : c1, 0, r.getBottom(), false));
+    g.fillRoundedRectangle(r, 3.f);
+    g.setColour(juce::Colours::white.withAlpha(on ? 0.35f : 0.12f)); g.drawHorizontalLine((int) r.getY() + 1, r.getX() + 3.f, r.getRight() - 3.f);
+    g.setColour(juce::Colours::black.withAlpha(0.6f)); g.drawRoundedRectangle(r, 3.f, 1.f);
 }
 void HouseLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool hl, bool) {
     if (b.getProperties()["flat"]) {
@@ -101,8 +112,11 @@ void HouseLook::drawButtonText(juce::Graphics& g, juce::TextButton& b, bool hl, 
 }
 void HouseLook::drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& c) {
     auto r = juce::Rectangle<float>(0, 0, (float) w, (float) h).reduced(0.5f);
-    g.setColour(ui::night.withAlpha(0.6f)); g.fillRect(r);
-    g.setColour(c.isMouseOver() ? ui::lamp : ui::line.brighter(0.4f)); g.drawRect(r, 1.f);
+    // recessed well: dark fill, inner shadow on top, light lip on the bottom edge
+    g.setColour(juce::Colour(0xff121214)); g.fillRoundedRectangle(r, 3.f);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.55f), 0, r.getY(), juce::Colours::transparentBlack, 0, r.getY() + 6.f, false)); g.fillRoundedRectangle(r, 3.f);
+    g.setColour(juce::Colours::white.withAlpha(0.1f)); g.drawHorizontalLine((int) r.getBottom() - 1, r.getX() + 3.f, r.getRight() - 3.f);
+    g.setColour(c.isMouseOver() ? ui::lamp : juce::Colours::black.withAlpha(0.7f)); g.drawRoundedRectangle(r, 3.f, 1.f);
     juce::Path tri; float tx = w - 14.f, ty = h * 0.5f;
     tri.addTriangle(tx - 4, ty - 2, tx + 4, ty - 2, tx, ty + 3);
     g.setColour(ui::ink); g.fillPath(tri);
@@ -152,11 +166,18 @@ static juce::Path roomSilhouette(int room, juce::Rectangle<float> r) {
 void RoomWindow::paint(juce::Graphics& g) {
     auto r = getLocalBounds().toFloat();
     auto glass = r.withTrimmedBottom(18.f).withSizeKeepingCentre(juce::jmin(r.getWidth() - 12.f, 112.f), r.getHeight() - 22.f);
-    g.setColour(ui::line.brighter(0.25f)); g.fillRect(glass.expanded(3.f));
-    auto dark = juce::Colour(0xff1a1c22);
-    g.setColour(selected ? ui::lamp : (hasMatches ? dark.interpolatedWith(ui::lamp, 0.10f) : dark)); g.fillRect(glass);
+    // stone lintel above, painted frame with a lit inner edge
+    g.setColour(juce::Colour(0xff6b6258)); g.fillRect(glass.getX() - 7.f, glass.getY() - 8.f, glass.getWidth() + 14.f, 5.f);
+    g.setColour(juce::Colour(0xff2a2420)); g.fillRect(glass.expanded(4.f));
+    g.setColour(juce::Colour(0xffd9cdb4).withAlpha(0.85f)); g.drawRect(glass.expanded(3.f), 1.5f);
+    auto dark = juce::Colour(0xff151923);
+    if (selected) g.setGradientFill(juce::ColourGradient(juce::Colour(0xffffd08a), glass.getCentreX(), glass.getCentreY(), ui::lamp.darker(0.15f), glass.getX(), glass.getY(), true));
+    else g.setGradientFill(juce::ColourGradient(dark.brighter(hasMatches ? 0.12f : 0.f), glass.getCentreX(), glass.getY(), dark, glass.getCentreX(), glass.getBottom(), false));
+    g.fillRect(glass);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.5f), 0, glass.getY(), juce::Colours::transparentBlack, 0, glass.getY() + 8.f, false)); g.fillRect(glass.withHeight(8.f));
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.35f), glass.getX(), 0, juce::Colours::transparentBlack, glass.getX() + 6.f, 0, false)); g.fillRect(glass.withWidth(6.f));
     // every room shows what is inside: dim when unlit, in silhouette against the lamp when lit
-    g.setColour(selected ? ui::night.withAlpha(0.32f) : ui::lamp.withAlpha(hasMatches ? 0.16f : 0.07f));
+    g.setColour(selected ? juce::Colour(0xff4a2a18).withAlpha(0.45f) : ui::lamp.withAlpha(hasMatches ? 0.14f : 0.06f));
     g.fillPath(roomSilhouette(roomIndex, glass));
     if (selected) {
         if (glow > 0.01f) { g.setColour(ui::ink.withAlpha(0.3f * glow)); g.fillRect(glass); }
@@ -171,25 +192,34 @@ void RoomWindow::paint(juce::Graphics& g) {
             g.fillRoundedRectangle(x - 2.f, base - hgt, 4.f, hgt, 2.f);
         }
     }
-    g.setColour(ui::line.brighter(0.25f));
-    g.fillRect(glass.getCentreX() - 1.5f, glass.getY(), 3.f, glass.getHeight());
-    if (isMouseOver() && !selected) { g.setColour(ui::ink.withAlpha(0.6f)); g.drawRect(glass.expanded(3.f), 1.5f); }
+    if (selected) { // curtains drawn back
+        g.setColour(juce::Colour(0xff8a3b2c).withAlpha(0.85f));
+        juce::Path cl; cl.startNewSubPath(glass.getX(), glass.getY()); cl.lineTo(glass.getX() + 16.f, glass.getY()); cl.quadraticTo(glass.getX() + 6.f, glass.getCentreY(), glass.getX() + 10.f, glass.getBottom()); cl.lineTo(glass.getX(), glass.getBottom()); cl.closeSubPath();
+        g.fillPath(cl); g.fillPath(cl, juce::AffineTransform::scale(-1.f, 1.f, glass.getCentreX(), 0));
+    }
+    g.setColour(juce::Colour(0xffd9cdb4).withAlpha(0.85f)); // glazing bars
+    g.fillRect(glass.getCentreX() - 1.f, glass.getY(), 2.f, glass.getHeight());
+    g.fillRect(glass.getX(), glass.getCentreY() - 1.f, glass.getWidth(), 2.f);
+    if (!selected) { g.setColour(juce::Colours::white.withAlpha(0.06f)); juce::Path refl; refl.addTriangle(glass.getX(), glass.getY(), glass.getX() + 26.f, glass.getY(), glass.getX(), glass.getY() + 20.f); g.fillPath(refl); }
+    if (isMouseOver() && !selected) { g.setColour(ui::lamp.withAlpha(0.7f)); g.drawRect(glass.expanded(3.f), 1.5f); }
     auto sill = r.removeFromBottom(18.f);
-    g.setColour(ui::line.brighter(0.1f)); g.fillRect(sill.removeFromTop(3.f).withSizeKeepingCentre(glass.getWidth() + 14.f, 3.f));
+    auto sl = sill.removeFromTop(4.f).withSizeKeepingCentre(glass.getWidth() + 16.f, 4.f);
+    g.setColour(juce::Colour(0xff7a7066)); g.fillRect(sl); g.setColour(juce::Colours::black.withAlpha(0.4f)); g.fillRect(sl.withTop(sl.getBottom()));
     static const char* what[8] = { "grands, uprights", "90s M1-style stabs", "short stab keys", "electric pianos", "soft, lo-fi keys", "wobbly keys", "organs, chord stabs", "basses" };
     juce::String nm = hos::kRooms[roomIndex];
+    // name and description share one baseline (two sizes centred separately would sit at different heights)
     auto f1 = look.text(13.f, true), f2 = look.text(12.f);
     float w1 = juce::GlyphArrangement::getStringWidth(f1, nm), w2 = juce::GlyphArrangement::getStringWidth(f2, what[roomIndex]);
-    float x0 = sill.getCentreX() - (w1 + 6.f + w2) * 0.5f;
+    int x0 = (int) std::round(sill.getCentreX() - (w1 + 7.f + w2) * 0.5f), base = (int) std::round(sill.getBottom() - 3.f);
     g.setColour(selected ? ui::lamp : ui::ink.withAlpha(hasMatches ? 0.95f : 0.45f)); g.setFont(f1);
-    g.drawText(nm, juce::Rectangle<float>(x0, sill.getY(), w1 + 2.f, sill.getHeight()), juce::Justification::centredLeft);
+    g.drawSingleLineText(nm, x0, base);
     g.setColour(ui::dim.withAlpha(hasMatches ? 1.f : 0.5f)); g.setFont(f2);
-    g.drawText(what[roomIndex], juce::Rectangle<float>(x0 + w1 + 6.f, sill.getY(), w2 + 2.f, sill.getHeight()), juce::Justification::centredLeft);
+    g.drawSingleLineText(what[roomIndex], x0 + (int) std::round(w1 + 7.f), base);
 }
 
 // ================================================================== preset shelf
 PresetShelf::PresetShelf(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
-    list.setRowHeight(24); list.setOutlineThickness(0);
+    list.setRowHeight(21); list.setOutlineThickness(0);
     list.setTitle("Preset list");
     list.setWantsKeyboardFocus(true);
     addAndMakeVisible(list);
@@ -205,8 +235,8 @@ PresetShelf::PresetShelf(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
         addChip(kTagNames[t], juce::String(kTagNames[t]) + " sounds from every room. Combine tags to narrow down.", [this, t](bool on) { tagMask = on ? (tagMask | (1 << t)) : (tagMask & ~(1 << t)); });
     search.setTextToShowWhenEmpty("Search all sounds", ui::dim);
     search.setFont(look.text(14.f));
-    search.setColour(juce::TextEditor::backgroundColourId, ui::night.withAlpha(0.6f));
-    search.setColour(juce::TextEditor::outlineColourId, ui::line.brighter(0.3f));
+    search.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff121214)); // same well as the combos
+    search.setColour(juce::TextEditor::outlineColourId, juce::Colours::black.withAlpha(0.7f));
     search.setColour(juce::TextEditor::focusedOutlineColourId, ui::lamp);
     search.setColour(juce::TextEditor::textColourId, ui::ink);
     search.setTitle("Search");
@@ -229,14 +259,19 @@ void PresetShelf::saveUiState() {
 void PresetShelf::resized() {
     auto r = getLocalBounds();
     auto top = r.removeFromTop(26);
-    search.setBounds(top.removeFromRight(176));
+    search.setBounds(top.removeFromRight(176).withTrimmedRight(0));
     for (int i = 0; i < chips.size(); ++i) { chips[i]->setBounds(top.removeFromLeft(i < 2 ? 78 : 46)); top.removeFromLeft(4); }
-    r.removeFromTop(6);
-    list.setBounds(r);
+    r.removeFromTop(14);
+    list.setBounds(r.reduced(10, 0).withTrimmedBottom(10)); // room for the cabinet frame on every side
 }
 void PresetShelf::paint(juce::Graphics& g) {
     auto r = list.getBounds().toFloat().expanded(4.f);
-    g.setColour(ui::night.withAlpha(0.7f)); g.fillRect(r);
+    // a dark wooden cabinet: grain on the frame, plain inside so the names stay easy to read
+    auto frame = r.expanded(6.f);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff4a3226), 0, frame.getY(), juce::Colour(0xff2c1e17), 0, frame.getBottom(), false));
+    g.fillRoundedRectangle(frame, 3.f);
+    g.setColour(juce::Colours::black.withAlpha(0.2f)); for (float y = frame.getY() + 3.f; y < frame.getBottom(); y += 5.f) g.drawHorizontalLine((int) y, frame.getX(), frame.getRight());
+    g.setColour(juce::Colour(0xff111214)); g.fillRect(r);
     if (items.empty()) {
         g.setColour(ui::dim); g.setFont(look.text(15.f));
         g.drawText(mineOnly ? "Nothing saved yet: shape a sound, then press Save." : (favOnly ? "No favorites yet: click the star next to a sound." : "No sounds match."), r, juce::Justification::centred);
@@ -295,7 +330,7 @@ void PresetShelf::paintListBoxItem(int row, juce::Graphics& g, int w, int h, boo
         float peakX = x0 + 1.f + (1.f - at) * 9.f;
         env.startNewSubPath(x0, yb); env.lineTo(peakX, yt);
         env.quadraticTo(peakX + 2.f + 4.f * at, yt + (yb - yt) * (0.2f + 0.6f * at), x1, yb - (yb - yt) * (0.6f - 0.5f * at));
-        g.setColour(ui::line.brighter(0.5f).interpolatedWith(ui::lamp, br)); g.strokePath(env, juce::PathStrokeType(1.6f));
+        g.setColour(ui::line.brighter(0.5f).interpolatedWith(ui::lamp, br).withAlpha(0.8f)); g.strokePath(env, juce::PathStrokeType(1.4f));
     }
     auto nameFont = look.text(16.f, cur);
     g.setColour(cur ? ui::lamp : ui::ink); g.setFont(nameFont);
@@ -375,7 +410,7 @@ FrontDoor::FrontDoor(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
     key.setTooltip("Key of the chords.");
     playB.setTooltip("Hear these chords with the current sound. Click again to stop.");
     bellB.setTooltip("Doorbell: play a few notes of your song, then press this. It picks the key for you.");
-    for (auto* b : { &playB, &bellB }) { b->getProperties().set("flat", true); addAndMakeVisible(b); }
+    for (auto* b : { &playB, &bellB }) addAndMakeVisible(b); // boxed, to line up with the combos
     playB.onClick = [this] {
         if (proc.previewing()) proc.stopPreview(); else proc.startPreview(prog.getSelectedId() - 1, groove.getSelectedId() - 1, key.getSelectedId() - 1);
         startTimerHz(10);
@@ -399,32 +434,56 @@ FrontDoor::FrontDoor(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
 void FrontDoor::timerCallback() { playB.setButtonText(proc.previewing() ? "Stop" : "Play"); playB.setToggleState(proc.previewing(), juce::dontSendNotification); if (!proc.previewing()) stopTimer(); }
 void FrontDoor::resized() {
     auto r = getLocalBounds();
-    doorArea = r.removeFromLeft(92).withTrimmedTop(8);
-    r.removeFromLeft(12);
+    doorArea = r.removeFromLeft(92).withTrimmedTop(14).withTrimmedBottom(4).translated(8, 0);
+    r.removeFromLeft(36);
     prog.setBounds(r.removeFromTop(26)); r.removeFromTop(6);
     groove.setBounds(r.removeFromTop(26)); r.removeFromTop(6);
+    key.setBounds(r.removeFromTop(26)); r.removeFromTop(4);
     auto row = r.removeFromTop(26);
-    key.setBounds(row.removeFromLeft(104)); row.removeFromLeft(4);
-    playB.setBounds(row.removeFromLeft(44));
+    // two equal buttons spanning the combo width, so edges line up with the combos above
+    playB.setBounds(row.removeFromLeft((row.getWidth() - 6) / 2)); row.removeFromLeft(6);
     bellB.setBounds(row);
-    r.removeFromTop(6);
+    r.removeFromTop(8);
     namesArea = r;
 }
 void FrontDoor::paint(juce::Graphics& g) {
     auto d = doorArea.toFloat();
+    // stone arch with a keystone, porch light, two steps
+    juce::Path arch; arch.addRoundedRectangle(d.getX() - 7.f, d.getY() - 7.f, d.getWidth() + 14.f, d.getHeight() + 7.f, d.getWidth() * 0.5f + 7.f, d.getWidth() * 0.5f + 7.f, true, true, false, false);
+    g.setColour(juce::Colour(0xff6b6258)); g.fillPath(arch);
+    g.setColour(juce::Colour(0xff8a8076)); g.fillRect(d.getCentreX() - 7.f, d.getY() - 9.f, 14.f, 14.f);
     juce::Path door; door.addRoundedRectangle(d.getX(), d.getY(), d.getWidth(), d.getHeight(), d.getWidth() * 0.5f, d.getWidth() * 0.5f, true, true, false, false);
-    g.setColour(ui::line.brighter(0.25f)); g.strokePath(door, juce::PathStrokeType(5.f));
-    g.setColour(juce::Colour(0xff3b2a20)); g.fillPath(door); // dark stained wood: the lamp stays the only warm accent
-    if (hover || dragging) { g.setColour(ui::lamp); g.fillRect(d.getX() + 4.f, d.getBottom() - 5.f, d.getWidth() - 8.f, 5.f); }
-    auto inner = d.reduced(11.f).withTrimmedTop(d.getWidth() * 0.62f);
-    g.setColour(ui::night.withAlpha(0.35f));
-    g.drawRect(inner.removeFromTop(inner.getHeight() * 0.48f).reduced(2.f), 1.5f);
-    g.drawRect(inner.reduced(2.f), 1.5f);
-    g.setColour(ui::lamp.withAlpha(0.85f)); g.fillEllipse(d.getRight() - 18.f, d.getCentreY() + 8.f, 6.f, 6.f);
-    auto plaque = juce::Rectangle<float>(0, 0, 70.f, 20.f).withCentre({ d.getCentreX(), d.getY() + d.getWidth() * 0.45f });
-    g.setColour(juce::Colour(0xffc6a36b)); g.fillRect(plaque);
-    g.setColour(ui::night); g.setFont(look.text(13.f, true));
-    g.drawText(dragging ? "drop in FL" : "drag chords", plaque, juce::Justification::centred);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3f2c21), d.getX(), 0, juce::Colour(0xff2b1d16), d.getRight(), 0, false)); g.fillPath(door);
+    // wood grain
+    juce::Random rr(9); g.saveState(); g.reduceClipRegion(door);
+    for (int i = 0; i < 14; ++i) { float x = d.getX() + rr.nextFloat() * d.getWidth(); g.setColour(juce::Colours::black.withAlpha(0.08f + 0.08f * rr.nextFloat())); g.drawLine(x, d.getY(), x + rr.nextFloat() * 4.f - 2.f, d.getBottom(), 1.f); }
+    g.restoreState();
+    if (hover || dragging) { g.setColour(ui::lamp); g.fillRect(d.getX() + 4.f, d.getBottom() - 4.f, d.getWidth() - 8.f, 4.f); }
+    auto inner = d.reduced(12.f).withTrimmedTop(d.getWidth() * 0.62f);
+    for (auto pnl : { inner.removeFromTop(inner.getHeight() * 0.48f).reduced(3.f), inner.reduced(3.f) }) {
+        g.setColour(juce::Colours::black.withAlpha(0.3f)); g.drawRect(pnl, 1.5f);
+        g.setColour(juce::Colours::white.withAlpha(0.07f)); g.drawLine(pnl.getX() + 1.f, pnl.getBottom(), pnl.getRight(), pnl.getBottom(), 1.f); g.drawLine(pnl.getRight(), pnl.getY() + 1.f, pnl.getRight(), pnl.getBottom(), 1.f);
+    }
+    g.setColour(juce::Colour(0xffc6a36b)); g.fillEllipse(d.getRight() - 17.f, d.getCentreY() + 10.f, 7.f, 7.f);
+    g.setColour(juce::Colour(0xff4a4038)); g.fillRect(d.getX() - 10.f, d.getBottom(), d.getWidth() + 20.f, 4.f);
+    // porch lamp (lit while the chords play)
+    auto lampPos = juce::Point<float>(d.getRight() + 12.f, d.getY() + 26.f);
+    bool on = proc.previewing();
+    if (on) { g.setGradientFill(juce::ColourGradient(ui::lamp.withAlpha(0.35f), lampPos.x, lampPos.y, ui::lamp.withAlpha(0.f), lampPos.x + 30.f, lampPos.y, true)); g.fillEllipse(lampPos.x - 30.f, lampPos.y - 30.f, 60.f, 60.f); }
+    g.setColour(juce::Colour(0xff1b1714)); g.fillRect(lampPos.x - 1.f, lampPos.y - 14.f, 2.f, 8.f);
+    g.setColour(on ? ui::lamp : juce::Colour(0xff6b5a44)); g.fillRoundedRectangle(lampPos.x - 4.f, lampPos.y - 6.f, 8.f, 11.f, 2.f);
+    // brass plaque inside the door, below the arch, sized to its text
+    auto pf = look.text(12.f, true); juce::String pt = dragging ? "drop in FL" : "drag chords";
+    float pw = juce::GlyphArrangement::getStringWidth(pf, pt) + 12.f;
+    auto plaque = juce::Rectangle<float>(0, 0, juce::jmin(pw, d.getWidth() - 10.f), 18.f).withCentre({ d.getCentreX(), d.getY() + d.getWidth() * 0.5f + 6.f });
+    g.setColour(juce::Colour(0xffc6a36b)); g.fillRoundedRectangle(plaque, 2.f);
+    g.setColour(juce::Colour(0xff8a6d42)); g.drawRoundedRectangle(plaque.reduced(0.5f), 2.f, 1.f);
+    g.setColour(ui::night); g.setFont(pf);
+    g.drawSingleLineText(pt, (int) plaque.getCentreX(), (int) plaque.getBottom() - 5, juce::Justification::horizontallyCentred);
+    // doormat on the step
+    auto mat = juce::Rectangle<float>(d.getCentreX() - 30.f, d.getBottom() - 6.f, 60.f, 6.f);
+    g.setColour(juce::Colour(0xff6b4a2e)); g.fillRoundedRectangle(mat, 1.5f);
+    g.setColour(juce::Colour(0xff4a321f)); for (float x = mat.getX() + 3.f; x < mat.getRight() - 2.f; x += 4.f) g.drawVerticalLine((int) x, mat.getY() + 1.f, mat.getBottom() - 1.f);
     auto nr = namesArea.toFloat();
     if (bellNote.isNotEmpty()) { g.setColour(ui::lamp); g.setFont(look.text(12.f)); g.drawText(bellNote, nr.removeFromTop(16.f), juce::Justification::centredLeft); }
     g.setFont(look.mono(14.f)); g.setColour(ui::ink);
@@ -432,7 +491,7 @@ void FrontDoor::paint(juce::Graphics& g) {
     for (int i = 0; i < 4; ++i) line << chordLabel(prog.getSelectedId() - 1, i, key.getSelectedId() - 1) << (i < 3 ? "  " : "");
     g.drawText(line, nr.removeFromTop(20.f), juce::Justification::centredLeft);
     g.setFont(look.text(12.f)); g.setColour(ui::dim);
-    g.drawText("Drop on an empty Channel Rack slot.", nr.removeFromTop(16.f), juce::Justification::centredLeft);
+    g.drawFittedText("Drop on an empty Channel Rack slot.", nr.removeFromTop(34.f).toNearestInt(), juce::Justification::topLeft, 2, 1.f);
 }
 void FrontDoor::mouseDrag(const juce::MouseEvent& e) {
     if (dragging || e.getDistanceFromDragStart() < 6 || !doorArea.contains(e.getMouseDownPosition())) return;
@@ -446,10 +505,17 @@ void FrontDoor::mouseDrag(const juce::MouseEvent& e) {
 // ================================================================== keyboard: black keys black, chord notes marked
 void HouseKeys::drawWhiteNote(int note, juce::Graphics& g, juce::Rectangle<float> a, bool down, bool over, juce::Colour lineC, juce::Colour textC) {
     MidiKeyboardComponent::drawWhiteNote(note, g, a, down, over, lineC, textC);
+    // ivory: slight shade toward the front edge, a darker lip at the bottom
+    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, 0, a.getY(), juce::Colours::black.withAlpha(0.12f), 0, a.getBottom(), false)); g.fillRect(a.reduced(1.f, 0.f));
+    g.setColour(juce::Colours::black.withAlpha(down ? 0.05f : 0.22f)); g.fillRect(a.getX() + 1.f, a.getBottom() - 5.f, a.getWidth() - 2.f, 5.f);
     if (std::find(marked.begin(), marked.end(), note) != marked.end()) { g.setColour(ui::lamp); g.fillEllipse(a.getCentreX() - 3.f, a.getBottom() - 22.f, 6.f, 6.f); }
 }
 void HouseKeys::drawBlackNote(int note, juce::Graphics& g, juce::Rectangle<float> a, bool down, bool over, juce::Colour fill) {
     MidiKeyboardComponent::drawBlackNote(note, g, a, down, over, fill);
+    // ebony: a lit top face that is shorter at the front, like a real raised key
+    auto face = a.reduced(a.getWidth() * 0.14f, 0.f).withTrimmedBottom(a.getHeight() * (down ? 0.06f : 0.12f));
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3a40), 0, face.getY(), juce::Colour(0xff17171a), 0, face.getBottom(), false));
+    g.fillRoundedRectangle(face, 1.5f);
     if (std::find(marked.begin(), marked.end(), note) != marked.end()) { g.setColour(ui::lamp); g.fillEllipse(a.getCentreX() - 2.5f, a.getBottom() - 10.f, 5.f, 5.f); }
 }
 
@@ -494,9 +560,11 @@ Basement::Basement(HouseProcessor& p, HouseLook& l) : keys(p.keyboardState, juce
     addAndMakeVisible(roomBox);
     for (auto* b : { &octDown, &octUp }) { b->getProperties().set("flat", true); b->getProperties().set("size", 18.0); addAndMakeVisible(b); }
     octDown.setTooltip("Keyboard octave down"); octUp.setTooltip("Keyboard octave up");
-    octDown.onClick = [this] { keys.setLowestVisibleKey(juce::jmax(12, keys.getLowestVisibleKey() - 12)); repaint(); };
-    octUp.onClick = [this] { keys.setLowestVisibleKey(juce::jmin(72, keys.getLowestVisibleKey() + 12)); repaint(); };
-    keys.setAvailableRange(12, 120);
+    // octave buttons move a fixed 4-octave window (C3-C7 in FL's naming by default)
+    auto shift = [this](int d) { lowKey = juce::jlimit(12, 72, lowKey + d); keys.setAvailableRange(lowKey, lowKey + 48); keys.setLowestVisibleKey(lowKey); };
+    octDown.onClick = [shift] { shift(-12); };
+    octUp.onClick = [shift] { shift(12); };
+    keys.setAvailableRange(36, 84);
     keys.setOctaveForMiddleC(5); // FL Studio names middle C 'C5'
     keys.setVelocity(0.8f, true); // where you click on a key sets how hard it plays
     keys.setWantsKeyboardFocus(false);
@@ -518,10 +586,11 @@ void Basement::resized() {
     octDown.setBounds(kb.removeFromLeft(24)); octUp.setBounds(kb.removeFromRight(24));
     keys.setBounds(kb);
     keys.setKeyWidth(kb.getWidth() / 29.f); // four octaves fill the width
-    keys.setLowestVisibleKey(36);
+    keys.setLowestVisibleKey(lowKey);
 }
 void Basement::paint(juce::Graphics& g) {
-    g.setColour(juce::Colour(0xff1d1916)); g.fillRect(getLocalBounds());
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff24201c), 0, 0, juce::Colour(0xff16130f), 0, (float) getHeight(), false)); g.fillRect(getLocalBounds());
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.5f), 0, 0, juce::Colours::transparentBlack, 0, 10.f, false)); g.fillRect(0, 0, getWidth(), 10);
     auto r2 = getLocalBounds().reduced(20, 0); r2.removeFromTop(6);
     auto row = r2.removeFromTop(92);
     auto right = row.removeFromRight(190);
@@ -530,15 +599,17 @@ void Basement::paint(juce::Graphics& g) {
     for (int i = 0; i < kKnobs; ++i) {
         auto cell = row.removeFromLeft(w); cell.removeFromTop(58);
         g.setColour(ui::ink); g.setFont(look.text(14.f, true));
-        g.drawText(names[i], cell.removeFromTop(16), juce::Justification::centred);
+        g.drawSingleLineText(names[i], cell.getCentreX(), cell.getY() + 14, juce::Justification::horizontallyCentred);
+        cell.removeFromTop(17);
         int v = (int) std::round(knobs[i].getValue() * 100.0);
         if (v != 0) { g.setColour(ui::lamp); g.setFont(look.mono(12.f)); g.drawText((v > 0 ? "+" : "") + juce::String(v), cell.removeFromTop(15), juce::Justification::centred); }
     }
     g.setColour(ui::ink); g.setFont(look.text(14.f, true));
-    g.drawText("Room sound", right.getX(), right.getY() + 8, 116, 18, juce::Justification::centredLeft);
-    g.drawText("Volume", right.getRight() - 72, right.getY() + 58, 76, 16, juce::Justification::centred);
+    g.drawSingleLineText("Room sound", right.getX(), right.getY() + 20);
+    int vc = right.getRight() - 34;
+    g.drawSingleLineText("Volume", vc, right.getY() + 72, juce::Justification::horizontallyCentred);
     g.setColour(ui::lamp); g.setFont(look.mono(12.f));
-    g.drawText(juce::String(vol.getValue(), 1) + " dB", right.getRight() - 72, right.getY() + 73, 76, 15, juce::Justification::centred);
+    g.drawSingleLineText(juce::String(vol.getValue(), 1) + " dB", vc, right.getY() + 87, juce::Justification::horizontallyCentred);
 }
 // ================================================================== blueprint (every parameter)
 Blueprint::Blueprint(HouseProcessor& p, HouseLook& l) : proc(p), look(l) {
@@ -600,12 +671,20 @@ void Blueprint::resized() {
 }
 void Blueprint::paint(juce::Graphics& g) {
     g.fillAll(ui::plan);
+    { // blueprint paper: fine and coarse grid, like a real architect's sheet
+        g.setColour(juce::Colours::white.withAlpha(0.035f));
+        for (int x = 0; x < getWidth(); x += 10) g.drawVerticalLine(x, 0.f, (float) getHeight());
+        for (int y = 0; y < getHeight(); y += 10) g.drawHorizontalLine(y, 0.f, (float) getWidth());
+        g.setColour(juce::Colours::white.withAlpha(0.07f));
+        for (int x = 0; x < getWidth(); x += 50) g.drawVerticalLine(x, 0.f, (float) getHeight());
+        for (int y = 0; y < getHeight(); y += 50) g.drawHorizontalLine(y, 0.f, (float) getWidth());
+    }
     // group headings
     g.setFont(look.text(15.f, true));
     for (auto& grp : groups) {
         juce::Rectangle<int> first;
         for (auto& c : ctls) if (juce::String(paramTable()[c.id].group) == grp) { first = c.lab->getBounds(); break; }
-        g.setColour(ui::ink); g.drawText(planTitle(grp), first.getX(), first.getY() - 26, 200, 22, juce::Justification::bottomLeft);
+        g.setFont(look.text(15.f, true)); g.setColour(ui::ink); g.drawText(planTitle(grp), first.getX(), first.getY() - 26, 200, 22, juce::Justification::bottomLeft);
         g.setColour(ui::ink.withAlpha(0.35f)); g.drawHorizontalLine(first.getY() - 3, (float) first.getX(), (float) first.getX() + (getWidth() - 40) / 4.f - 12.f);
     }
 }
@@ -639,19 +718,28 @@ void FloorPlan::moveTo(juce::Point<float> pt) {
 }
 void FloorPlan::paint(juce::Graphics& g) {
     g.fillAll(ui::plan);
+    { // blueprint paper: fine and coarse grid, like a real architect's sheet
+        g.setColour(juce::Colours::white.withAlpha(0.035f));
+        for (int x = 0; x < getWidth(); x += 10) g.drawVerticalLine(x, 0.f, (float) getHeight());
+        for (int y = 0; y < getHeight(); y += 10) g.drawHorizontalLine(y, 0.f, (float) getWidth());
+        g.setColour(juce::Colours::white.withAlpha(0.07f));
+        for (int x = 0; x < getWidth(); x += 50) g.drawVerticalLine(x, 0.f, (float) getHeight());
+        for (int y = 0; y < getHeight(); y += 50) g.drawHorizontalLine(y, 0.f, (float) getWidth());
+    }
     auto a = planArea();
-    g.setColour(ui::ink); g.setFont(look.text(20.f, true));
-    g.drawText("Floor plan", 40, 10, 200, 30, juce::Justification::centredLeft);
+    g.setColour(ui::ink); g.setFont(look.display(28.f));
+    g.drawSingleLineText("Floor plan", 40, 36);
     g.setColour(ui::dim.brighter(0.3f)); g.setFont(look.text(14.f));
-    g.drawText("Drag the figure. In a room you hear its sound; in a doorway you hear a blend of the rooms around it.", 170, 10, 760, 30, juce::Justification::centredLeft);
+    g.drawSingleLineText("Drag the figure. In a room you hear its sound; in a doorway, a blend of the rooms around it.", 170, 36);
     float w[8]; HouseProcessor::morphWeights(proc.morphX, proc.morphY, w);
     for (int r = 0; r < 8; ++r) {
         auto cell = juce::Rectangle<float>(a.getX() + (r % 4) * a.getWidth() / 4.f, a.getY() + (r / 4) * a.getHeight() / 2.f, a.getWidth() / 4.f, a.getHeight() / 2.f);
         g.setColour(ui::lamp.withAlpha(0.55f * w[r])); g.fillRect(cell.reduced(3.f)); // how much of this room you hear
-        g.setColour(ui::ink.withAlpha(0.85f)); g.setFont(look.text(15.f, true));
-        g.drawText(kRooms[r], cell.reduced(14.f).removeFromTop(22.f), juce::Justification::centredLeft);
+        auto in = cell.reduced(14.f); int base = (int) in.getY() + 18;
+        g.setColour(ui::ink.withAlpha(0.9f)); g.setFont(look.text(15.f, true));
+        g.drawSingleLineText(kRooms[r], (int) in.getX(), base);
         g.setColour(ui::lamp); g.setFont(look.mono(13.f));
-        g.drawText(juce::String((int) std::round(w[r] * 100.f)) + "%", cell.reduced(14.f).removeFromTop(22.f), juce::Justification::centredRight);
+        g.drawSingleLineText(juce::String((int) std::round(w[r] * 100.f)) + "%", (int) in.getRight(), base, juce::Justification::right);
     }
     // walls with doorways
     g.setColour(ui::ink.withAlpha(0.8f));
@@ -778,71 +866,163 @@ void HouseFacade::tick() {
 void HouseFacade::resized() {
     // 8 px grid. Roof 0-58, sign 62-102, rooms 108-230, ground floor 238-516, strip 524-700.
     prevB.setBounds(40, 64, 26, 36); nextB.setBounds(68, 64, 26, 36);
-    int x = 552;
-    for (auto* b : { &undoB, &redoB, &abB, &surpriseB, &saveB, &planB, &blueprintB }) {
-        int w = (int) juce::GlyphArrangement::getStringWidth(look.text(15.f, true), b->getButtonText()) + 16;
-        if (b == &abB) w = 48;
-        b->setBounds(x, 66, w, 32); x += w + 2;
+    // header actions sit flush right inside the sign board
+    int x = 956;
+    std::initializer_list<juce::TextButton*> acts = { &blueprintB, &planB, &saveB, &surpriseB, &abB, &redoB, &undoB };
+    for (auto* b : acts) {
+        b->getProperties().set("size", 14.0);
+        int w = (int) std::ceil(juce::GlyphArrangement::getStringWidth(look.text(14.f, true), b->getButtonText())) + 14;
+        if (b == &abB) w = 44;
+        x -= w; b->setBounds(x, 66, w, 32); x -= 2;
     }
     const int cellW = 228, x0 = 44;
     for (int i = 0; i < kNumRooms; ++i) windows[i]->setBounds(x0 + (i % 4) * cellW, 108 + (i / 4) * 62, cellW, 60);
-    shelf.setBounds(44, 246, 600, 26 + 6 + 10 * 24);
-    door.setBounds(664, 242, 298, 270);
+    shelf.setBounds(60, 246, 584, 26 + 6 + 10 * 24); // clear of the corner stones on both sides
+    door.setBounds(660, 242, 282, 270);
     basement.setBounds(30, 524, 940, 176);
+
+}
+
+// The static picture of the house (sky, moon, shingled roof, brick walls, stone sill lines) is drawn once at 2x
+// and reused; only the living parts (sign, meter, smoke, fog, vine, light spill) are drawn every frame.
+static juce::Image makeBackdrop() {
+    const float S = 2.f;
+    juce::Image img(juce::Image::RGB, (int) (ui::W * S), (int) (ui::H * S), true);
+    juce::Graphics g(img);
+    g.addTransform(juce::AffineTransform::scale(S));
+    juce::Random rnd(11);
+    // night sky with a moon
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff0b1020), 0, 0, juce::Colour(0xff151a28), 0, (float) ui::H, false));
+    g.fillRect(0, 0, ui::W, ui::H);
+    for (int i = 0; i < 26; ++i) { float x = rnd.nextFloat() * ui::W, y = rnd.nextFloat() * 50.f; if (x > 120 && x < 880 && y > 10) continue; g.setColour(ui::ink.withAlpha(0.2f + 0.4f * rnd.nextFloat())); g.fillEllipse(x, y, 1.6f, 1.6f); }
+    g.setGradientFill(juce::ColourGradient(ui::ink.withAlpha(0.18f), 70.f, 28.f, ui::ink.withAlpha(0.f), 110.f, 28.f, true)); g.fillEllipse(30.f, -12.f, 80.f, 80.f);
+    g.setColour(juce::Colour(0xffefe3c4)); g.fillEllipse(56.f, 14.f, 28.f, 28.f);
+    g.setColour(juce::Colour(0xff10162a)); g.fillEllipse(64.f, 10.f, 26.f, 26.f); // crescent
+    // brick walls: staggered bricks, each a slightly different clay
+    auto wall = juce::Rectangle<float>(30.f, 58.f, 940.f, 466.f);
+    g.setColour(juce::Colour(0xff201a17)); g.fillRect(wall); // mortar
+    const float bw = 26.f, bh = 11.f;
+    for (int row = 0; row * bh < wall.getHeight(); ++row) {
+        float off = (row % 2) ? bw * 0.5f : 0.f;
+        for (float x = wall.getX() - off; x < wall.getRight(); x += bw) {
+            auto br = juce::Rectangle<float>(x + 1.f, wall.getY() + row * bh + 1.f, bw - 2.f, bh - 2.f).getIntersection(wall);
+            if (br.isEmpty()) continue;
+            float v = rnd.nextFloat();
+            g.setColour(ui::brick.interpolatedWith(juce::Colour(0xff4a3229), 0.15f + 0.35f * v).darker(0.25f * rnd.nextFloat()));
+            g.fillRect(br);
+            g.setColour(juce::Colours::white.withAlpha(0.035f)); g.fillRect(br.removeFromTop(1.f)); // top edge catches light
+        }
+    }
+    // wall shading: darker toward the edges, like the corners are out of the lamp light
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.f), ui::W * 0.5f, 300.f, juce::Colours::black.withAlpha(0.35f), 30.f, 300.f, true));
+    g.fillRect(wall);
+    // corner quoins (stone blocks at the corners)
+    for (int i = 0; i < 20; ++i) for (int side = 0; side < 2; ++side) {
+        float y = wall.getY() + 4.f + i * 23.f; if (y > wall.getBottom() - 20.f) break;
+        float w = (i % 2) ? 16.f : 10.f, x = side ? wall.getRight() - w : wall.getX();
+        g.setColour(juce::Colour(0xff5a524a).withAlpha(0.9f)); g.fillRect(x, y, w, 19.f);
+        g.setColour(juce::Colours::black.withAlpha(0.25f)); g.fillRect(x, y + 18.f, w, 1.f);
+    }
+    // string course (stone band) between floors and the plinth at the ground line
+    auto band = [&](float y, float h) {
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff6b6258), 0, y, juce::Colour(0xff3d3731), 0, y + h, false));
+        g.fillRect(22.f, y, 956.f, h);
+        g.setColour(juce::Colours::black.withAlpha(0.35f)); g.fillRect(22.f, y + h, 956.f, 2.f);
+    };
+    band(232.f, 7.f); band(516.f, 9.f);
+    // roof: overlapping rows of shingles, ridge cap, eaves board
+    juce::Path roof; roof.addTriangle(14.f, 60.f, ui::W * 0.5f, 2.f, ui::W - 14.f, 60.f);
+    g.saveState(); g.reduceClipRegion(roof);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff4a3127), 0, 0, juce::Colour(0xff2a1c17), 0, 60.f, false)); g.fillPath(roof);
+    for (int row = 0; row < 9; ++row) {
+        float y = 6.f + row * 6.5f, off = (row % 2) ? 9.f : 0.f;
+        for (float x = -off; x < ui::W; x += 18.f) {
+            float v = rnd.nextFloat();
+            g.setColour(juce::Colour(0xff3b2720).interpolatedWith(juce::Colour(0xff5a3a2e), v * 0.6f));
+            g.fillRoundedRectangle(x + 0.5f, y, 17.f, 7.5f, 2.5f);
+            g.setColour(juce::Colours::black.withAlpha(0.3f)); g.fillRect(x + 0.5f, y + 6.5f, 17.f, 1.f);
+        }
+    }
+    g.restoreState();
+    g.setColour(juce::Colour(0xff6b4a3a)); g.strokePath(roof, juce::PathStrokeType(2.5f));
+    g.setColour(juce::Colour(0xff2a1f1a)); g.fillRect(14.f, 58.f, 972.f, 5.f); // eaves board
+    // chimney: bricks + cap
+    auto chim = juce::Rectangle<float>(806.f, 6.f, 40.f, 40.f);
+    g.setColour(juce::Colour(0xff201a17)); g.fillRect(chim);
+    for (int r = 0; r < 4; ++r) for (int c = 0; c < 3; ++c) {
+        float off = (r % 2) ? 7.f : 0.f;
+        auto br = juce::Rectangle<float>(chim.getX() + c * 14.f - off + 1.f, chim.getY() + r * 10.f + 1.f, 12.f, 8.f).getIntersection(chim);
+        g.setColour(juce::Colour(0xff4a3229).darker(0.2f * rnd.nextFloat())); g.fillRect(br);
+    }
+    g.setColour(juce::Colour(0xff5a524a)); g.fillRect(chim.getX() - 4.f, chim.getY() - 4.f, chim.getWidth() + 8.f, 6.f);
+    return img;
 }
 
 void HouseFacade::paint(juce::Graphics& g) {
-    g.fillAll(ui::night);
+    if (!backdrop.isValid()) backdrop = makeBackdrop();
+    g.drawImageTransformed(backdrop, juce::AffineTransform::scale(0.5f));
     float spc = juce::jlimit(0.f, 1.f, proc.apvts.getRawParameterValue("rvMix")->load() * 2.f + juce::jmax(0.f, proc.apvts.getRawParameterValue("mSpace")->load()));
     float age = proc.apvts.getRawParameterValue("mAge")->load();
-    // roof sways a little with Wobble; chimney glows with the level and smokes with Drive
-    {
-    juce::Graphics::ScopedSaveState ss(g);
-    g.addTransform(juce::AffineTransform::rotation(juce::jlimit(-0.02f, 0.02f, sway * 0.15f), ui::W * 0.5f, 58.f));
-    auto chim = juce::Rectangle<float>(808.f, 8.f, 36.f, 50.f);
-    g.setColour(juce::Colour(0xff3a2a24)); g.fillRect(chim);
-    for (auto& s : smoke) { float a = 1.f - s.y / 40.f; g.setColour(ui::ink.withAlpha(0.25f * a)); g.fillEllipse(chim.getCentreX() - 4.f + s.x * 3.f, chim.getY() - 6.f - s.y, 8.f + s.y * 0.3f, 8.f + s.y * 0.3f); }
-    auto slot = chim.reduced(12.f, 8.f);
-    g.setColour(ui::night); g.fillRect(slot);
+    // chimney: the slot is the output meter, smoke rises with Drive
+    auto chim = juce::Rectangle<float>(806.f, 6.f, 40.f, 40.f);
+    for (auto& sm : smoke) { float a = 1.f - sm.y / 40.f; g.setColour(ui::ink.withAlpha(0.25f * a)); g.fillEllipse(chim.getCentreX() - 4.f + sm.x * 3.f + sway * 20.f, chim.getY() - 8.f - sm.y, 8.f + sm.y * 0.3f, 8.f + sm.y * 0.3f); }
+    auto slot = chim.reduced(14.f, 9.f);
+    g.setColour(juce::Colour(0xff0e0c0b)); g.fillRect(slot);
     float lv = juce::jlimit(0.f, 1.f, meter * 1.4f);
     g.setColour(lv > 0.95f ? ui::warn : ui::lamp); g.fillRect(slot.withTop(slot.getBottom() - slot.getHeight() * lv));
-    juce::Path roof; roof.addTriangle(30.f, 58.f, ui::W * 0.5f, 4.f, ui::W - 30.f, 58.f); // eaves line up with the walls
-    g.setColour(juce::Colour(0xff3a2a24)); g.fillPath(roof);
-    g.setColour(ui::line.brighter(0.3f)); g.strokePath(roof, juce::PathStrokeType(2.f));
-    g.setColour(ui::ink); g.setFont(look.text(22.f, true));
-    g.drawText("House of Sounds", juce::Rectangle<float>(350.f, 22.f, 300.f, 30.f), juce::Justification::centred);
+    // wordmark on the roof, swaying a little with Wobble
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.addTransform(juce::AffineTransform::rotation(juce::jlimit(-0.02f, 0.02f, sway * 0.15f), ui::W * 0.5f, 58.f));
+        g.setColour(juce::Colours::black.withAlpha(0.45f)); g.setFont(look.display(30.f));
+        g.drawSingleLineText("HOUSE OF SOUNDS", ui::W / 2 + 1, 51, juce::Justification::horizontallyCentred);
+        g.setColour(ui::ink); g.drawSingleLineText("HOUSE OF SOUNDS", ui::W / 2, 50, juce::Justification::horizontallyCentred);
     }
-    // facade breathes with Pump (the walls lighten a touch on each duck)
-    auto facade = juce::Rectangle<float>(30.f, 58.f, 940.f, 466.f);
-    g.setColour(ui::brick.interpolatedWith(ui::lamp, 0.05f * breath)); g.fillRect(facade);
-    // Age: a vine climbs and the wall stains as the sound ages
+    // light from the lit window falls on the brick below it; the house breathes with Pump
+    for (auto* w : windows) if (w->selected) {
+        auto c = w->getBounds().toFloat().getCentre();
+        g.setGradientFill(juce::ColourGradient(ui::lamp.withAlpha(0.16f + 0.1f * w->glow), c.x, c.y, ui::lamp.withAlpha(0.f), c.x + 150.f, c.y + 40.f, true));
+        g.fillEllipse(c.x - 150.f, c.y - 70.f, 300.f, 180.f);
+    }
+    if (breath > 0.01f) { g.setColour(ui::lamp.withAlpha(0.05f * breath)); g.fillRect(30.f, 58.f, 940.f, 466.f); }
+    // Age: ivy climbs the corner and the wall darkens with grime
     if (age > 0.01f) {
-        g.setColour(juce::Colour(0xff3f5a32).withAlpha(0.8f * age));
-        juce::Path vine; vine.startNewSubPath(36.f, 524.f);
-        for (int i = 1; i <= 12; ++i) vine.lineTo(36.f + 8.f * std::sin(i * 1.3f), 524.f - i * 36.f * age);
-        g.strokePath(vine, juce::PathStrokeType(3.f));
-        for (int i = 1; i <= (int) (10 * age); ++i) g.fillEllipse(30.f + 8.f * std::sin(i * 1.3f), 524.f - i * 36.f * age - 4.f, 10.f, 7.f);
-        g.setColour(ui::night.withAlpha(0.18f * age)); g.fillRect(facade.withTrimmedTop(300.f));
+        juce::Random r(5);
+        juce::Path vine; vine.startNewSubPath(40.f, 520.f);
+        for (int i = 1; i <= 14; ++i) vine.lineTo(40.f + 10.f * std::sin(i * 1.3f), 520.f - i * 32.f * age);
+        g.setColour(juce::Colour(0xff35502c).withAlpha(0.9f)); g.strokePath(vine, juce::PathStrokeType(2.5f));
+        for (int i = 1; i <= (int) (24 * age); ++i) {
+            float y = 520.f - i * 13.f * age, x = 40.f + 10.f * std::sin(i * 0.52f) + r.nextFloat() * 14.f - 7.f;
+            juce::Path leaf; leaf.addEllipse(-5.f, -3.f, 10.f, 6.f);
+            g.setColour(juce::Colour(0xff3f6332).interpolatedWith(juce::Colour(0xff5b7a3b), r.nextFloat()));
+            g.fillPath(leaf, juce::AffineTransform::rotation(r.nextFloat() * 3.f).translated(x, y));
+        }
+        g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.f), 0, 300.f, juce::Colours::black.withAlpha(0.28f * age), 0, 516.f, false));
+        g.fillRect(30.f, 300.f, 940.f, 216.f);
     }
-    // sign board
+    // sign board: a dark enamel plate with brass screws
     auto sign = juce::Rectangle<float>(36.f, 62.f, 928.f, 40.f);
-    g.setColour(ui::night.withAlpha(0.92f)); g.fillRect(sign);
+    g.setColour(juce::Colours::black.withAlpha(0.5f)); g.fillRoundedRectangle(sign.translated(0.f, 3.f), 3.f);
+    g.setColour(juce::Colour(0xff0f1116)); g.fillRoundedRectangle(sign, 3.f);
+    g.setColour(juce::Colour(0xffc6a36b).withAlpha(0.55f)); g.drawRoundedRectangle(sign.reduced(1.5f), 3.f, 1.f);
     const auto& pd = factoryPresets()[(size_t) proc.currentPreset];
-    auto nf = look.text(24.f, true);
-    float nameW = juce::jmin(240.f, juce::GlyphArrangement::getStringWidth(nf, proc.currentName()) + 4.f);
+    float nsz = 30.f; auto nf = look.display(nsz);
+    while (nsz > 20.f && juce::GlyphArrangement::getStringWidth(nf, proc.currentName()) > 250.f) nf = look.display(nsz -= 1.f);
+    float nameW = juce::GlyphArrangement::getStringWidth(nf, proc.currentName());
+    const int base = 91;
     g.setColour(ui::lamp); g.setFont(nf);
-    g.drawFittedText(proc.currentName(), juce::Rectangle<int>(102, 62, (int) nameW, 40), juce::Justification::centredLeft, 1, 0.8f);
+    g.drawSingleLineText(proc.currentName(), 102, base);
     juce::String sub = proc.samplesMissing() ? juce::String("Piano samples not found: run the installer again.")
                      : (proc.pianoLoading() ? juce::String("Loading piano samples...") : juce::String(pd.hint));
-    g.setColour(proc.samplesMissing() ? ui::warn : ui::dim); g.setFont(look.text(13.f));
-    g.drawFittedText(sub, juce::Rectangle<int>((int) (102.f + nameW + 12.f), 62, juce::jmax(0, (int) (548.f - 102.f - nameW - 12.f)), 40), juce::Justification::centredLeft, 2);
-    // floors
-    g.setColour(ui::line.brighter(0.2f)); g.fillRect(30.f, 234.f, 940.f, 3.f);
-    g.setColour(ui::line.brighter(0.3f)); g.fillRect(30.f, 518.f, 940.f, 5.f);
+    auto hf = look.text(13.f);
+    int hx = (int) std::round(102.f + nameW + 14.f), maxW = undoB.getX() - 10 - hx;
+    while (sub.isNotEmpty() && juce::GlyphArrangement::getStringWidth(hf, sub) > (float) maxW) sub = sub.dropLastCharacters(2).trimEnd() + "...";
+    g.setColour(proc.samplesMissing() ? ui::warn : ui::dim); g.setFont(hf);
+    if (maxW > 40) g.drawSingleLineText(sub, hx, base);
     // fog rolls along the ground with Space
     if (spc > 0.01f) {
-        juce::ColourGradient fog(ui::ink.withAlpha(0.0f), 0, 470.f, ui::ink.withAlpha(0.14f * spc), 0, 518.f, false);
-        g.setGradientFill(fog); g.fillRect(30.f, 470.f, 940.f, 48.f);
+        juce::ColourGradient fog(ui::ink.withAlpha(0.0f), 0, 460.f, ui::ink.withAlpha(0.16f * spc), 0, 516.f, false);
+        g.setGradientFill(fog); g.fillRect(30.f, 460.f, 940.f, 56.f);
     }
 }
 
@@ -867,12 +1047,20 @@ HouseEditor::HouseEditor(HouseProcessor& p) : AudioProcessorEditor(&p), proc(p),
 HouseEditor::~HouseEditor() { setLookAndFeel(nullptr); }
 void HouseEditor::paint(juce::Graphics& g) {
     g.fillAll(ui::plan);
+    { // blueprint paper: fine and coarse grid, like a real architect's sheet
+        g.setColour(juce::Colours::white.withAlpha(0.035f));
+        for (int x = 0; x < getWidth(); x += 10) g.drawVerticalLine(x, 0.f, (float) getHeight());
+        for (int y = 0; y < getHeight(); y += 10) g.drawHorizontalLine(y, 0.f, (float) getWidth());
+        g.setColour(juce::Colours::white.withAlpha(0.07f));
+        for (int x = 0; x < getWidth(); x += 50) g.drawVerticalLine(x, 0.f, (float) getHeight());
+        for (int y = 0; y < getHeight(); y += 50) g.drawHorizontalLine(y, 0.f, (float) getWidth());
+    }
     if (view != 1) return;
     g.addTransform(juce::AffineTransform::scale(getWidth() / (float) ui::W));
-    g.setColour(ui::ink); g.setFont(look.text(20.f, true));
-    g.drawText("All settings", 20, 8, 140, 30, juce::Justification::centredLeft);
+    g.setColour(ui::ink); g.setFont(look.display(28.f));
+    g.drawSingleLineText("All settings", 20, 34);
     g.setColour(ui::dim.brighter(0.3f)); g.setFont(look.text(14.f));
-    g.drawText("Every setting of " + proc.currentName() + ". The knobs in the house add to these.", 160, 8, 600, 30, juce::Justification::centredLeft);
+    g.drawSingleLineText("Every setting of " + proc.currentName() + ". The knobs in the house add to these.", 170, 34);
 }
 void HouseEditor::showView(int v) {
     view = v;

@@ -438,7 +438,7 @@ private:
           rvSizeNow = size;
           for (int i = 0; i < 8; ++i) { int len = std::max(10, (int) (rvLen[i] * size)); rvG[i] = std::pow(10.f, -3.f * len / (rt * sr)) * 0.35355f; } }
         // macros brighten/thicken: keep the level steady
-        outGain = dbLin(lv[gain] + lv[volume]) * dbLin(-3.f * tone - 1.f * more(wob) - 1.f * more(drv) - 1.f * rf.comp);
+        outGain = dbLin(lv[gain] + lv[volume]) * dbLin(-3.f * more(tone) - 2.f * more(-tone) - 1.f * more(wob) - 1.f * more(drv) - 1.f * rf.comp);
         // EQ coefficients (cheap enough at control rate)
         float lc = p[lowCut], hc = std::min(p[highCut], 20000.f) * std::exp2(-1.5f * more(warm) * (p[highCut] > 19000.f ? 1.f : 0.5f) - 2.f * age);
         if (warm < 0.001f && age < 0.001f && p[highCut] >= 19999.f) hc = 20000.f;

@@ -71,7 +71,18 @@ jobs:
           { echo "tests=${{ steps.tests.outcome }} mutation=${{ steps.mutation.outcome }} pluginval=${{ steps.pluginval.outcome }} auval=${{ steps.auval.outcome }}"; } > "dist/House of Sounds/CHECKS.txt"
           cp "dist/House of Sounds/"*.txt dist/ 2>/dev/null || true
           cp shots/*.png dist/ 2>/dev/null || true
-          cd dist && zip -qry House_of_Sounds_mac.zip "House of Sounds"
+          cd dist && zip -qry House_of_Sounds_mac.zip "House of Sounds" && cd ..
+          # double-click installer: puts VST3 + AU in /Library/Audio/Plug-Ins (no Terminal needed).
+          # Unsigned (no Apple Developer account), so the first open is right-click > Open.
+          R=pkgroot/Library/Audio/Plug-Ins; mkdir -p "$R/VST3" "$R/Components"
+          cp -R "dist/House of Sounds/House of Sounds.vst3" "$R/VST3/"
+          cp -R "dist/House of Sounds/House of Sounds.component" "$R/Components/"
+          pkgbuild --analyze --root pkgroot comp.plist
+          for i in 0 1 2 3; do plutil -replace $i.BundleIsRelocatable -bool NO comp.plist 2>/dev/null || break; done
+          plutil -p comp.plist
+          pkgbuild --root pkgroot --component-plist comp.plist --identifier com.ybstudio.houseofsounds --version "$(cat VERSION)" --install-location / hos.pkg
+          productbuild --package hos.pkg "dist/House of Sounds Installer.pkg"
+          test -s "dist/House of Sounds Installer.pkg"
       - name: Publish logs (public, readable without signing in)
         if: always()
         uses: softprops/action-gh-release@v2
@@ -99,5 +110,7 @@ jobs:
           name: House of Sounds (latest build)
           prerelease: false
           make_latest: true
-          files: dist/House_of_Sounds_mac.zip
-          body: "Built and tested on macOS by GitHub Actions from commit ${{ github.sha }}. Install: unzip, double-click Install_House_of_Sounds.command. Test reports are inside the zip."
+          files: |
+            dist/House of Sounds Installer.pkg
+            dist/House_of_Sounds_mac.zip
+          body: "Built and tested on macOS by GitHub Actions from commit ${{ github.sha }}. Easiest install: download House.of.Sounds.Installer.pkg, right-click it > Open > Open, then click through. In FL Studio: Options > Manage plugins > Find installed plugins. The zip has the same plugins plus the test reports."

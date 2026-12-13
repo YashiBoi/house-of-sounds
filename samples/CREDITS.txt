@@ -12,4 +12,4 @@ Wurlitzer EP200, Yamaha CP80, Hohner Pianet T: Greg Sullivan E-Pianos (SFZ conve
   Source: https://github.com/sfzinstruments/GregSullivan.E-Pianos
   Changes: converted to mono 44.1 kHz, shortened with a fade, retuned per note.
 
-Fonts: IBM Plex Sans Condensed and IBM Plex Mono, SIL Open Font License 1.1.
+Fonts: Big Shoulders Display (Patric King, for the City of Chicago), Archivo (Omnibus-Type) and DM Mono (Colophon), SIL Open Font License 1.1.

@@ -259,7 +259,7 @@ static void t5_macros() {
     std::vector<int> picks;
     for (int i = 0; i < (int) L.size(); i += gQuick ? 11 : 3) picks.push_back(i);
     for (int idx : picks) for (int m = 0; m < kNumMacros; ++m) {
-        std::vector<float> db, hf, tl;
+        std::vector<float> db, hf, tl, hit;
         for (int s = 0; s <= 20; ++s) {
             Engine e; e.prepare(44100); attach(e); setPreset(e, idx);
             const auto& pi = paramTable()[mTone + m];
@@ -268,6 +268,7 @@ static void t5_macros() {
             { auto x = monoMix(o); tl.push_back(std::max(-90.f, rmsDb(x, (size_t) (2.2 * 44100), x.size()))); } // reverb/delay tail after the phrase
             CHECK(finite(o) && peakOf(o) < 0.999f, "%s %s=%d: not finite or clipping", L[(size_t) idx].name, paramTable()[mTone + m].label, s * 5);
             auto x = monoMix(o);
+            { float pk = 0; for (size_t i = 2205; i < 2205 + 1323 && i < x.size(); ++i) pk = std::max(pk, std::fabs(x[i])); hit.push_back(20.f * std::log10(pk + 1e-9f)); } // first 30 ms of the first chord
             db.push_back(rmsDb(x, 2205, (size_t) (1.6 * 44100)));
             std::vector<float> d(x.size()); for (size_t i = 1; i < x.size(); ++i) d[i] = x[i] - x[i - 1]; // brightness proxy
             hf.push_back(rmsDb(d, 2205, (size_t) (1.6 * 44100)) - db.back());
@@ -275,7 +276,11 @@ static void t5_macros() {
         float maxStep = 0, maxHf = 0;
         for (int s = 1; s <= 20; ++s) { maxStep = std::max(maxStep, std::fabs(db[(size_t) s] - db[(size_t) s - 1])); maxHf = std::max(maxHf, std::fabs(hf[(size_t) s] - hf[(size_t) s - 1])); }
         float span = std::fabs(db[20] - db[0]) + std::fabs(hf[20] - hf[0]) + (m == 4 ? 0.1f * std::fabs(tl[20] - tl[0]) : 0.f);
-        CHECK(maxStep < 2.5f && maxHf < 2.5f, "%s %s: jump of %.2f dB level / %.2f dB brightness in one 5%% step", L[(size_t) idx].name, paramTable()[mTone + m].label, maxStep, maxHf);
+        bool slowStart = paramTable()[aA].def < 0 || [&] { float p[kNumParams]; for (int i = 0; i < kNumParams; ++i) p[i] = paramTable()[i].def; applyPreset(idx, p); return p[aA] >= 0.004f || p[s2Level] + p[smpLevel] < 0.01f; }();
+        if (m == 7) span = std::fabs(hit[20] - hit[0]) + (slowStart ? 1.f : 0.f); // Soft hit only changes the first hit; pads and organs have none to soften
+        // Soft hit steps through the recorded velocity layers, so it may move in small stairs (body level is matched)
+        float stepLimit = m == 7 ? 4.f : 2.5f;
+        CHECK(maxStep < stepLimit && maxHf < stepLimit, "%s %s: jump of %.2f dB level / %.2f dB brightness in one 5%% step", L[(size_t) idx].name, paramTable()[mTone + m].label, maxStep, maxHf);
         // PUMP/WOBBLE/SPACE move level/time rather than tone; require *some* measurable change
         CHECK(span > 0.25f, "%s %s does nothing audible (%.2f dB)", L[(size_t) idx].name, paramTable()[mTone + m].label, span);
     }

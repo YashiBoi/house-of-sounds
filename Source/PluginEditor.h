@@ -24,6 +24,8 @@ public:
     HouseLook();
     juce::Font text(float h, bool bold = false) const { return juce::Font(juce::FontOptions(bold ? semiFace : medFace).withHeight(h)); }
     juce::Font mono(float h) const { return juce::Font(juce::FontOptions(monoFace).withHeight(h)); } // all numbers
+    // Big Shoulders Display: drawn from Chicago signage, the city house music came from. Names and labels only.
+    juce::Font display(float h) const { return juce::Font(juce::FontOptions(displayFace).withHeight(h)); }
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override;
     void drawLinearSlider(juce::Graphics&, int x, int y, int w, int h, float pos, float minP, float maxP, juce::Slider::SliderStyle, juce::Slider&) override;
     void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool hl, bool down) override;
@@ -38,7 +40,7 @@ public:
     juce::Rectangle<int> getTooltipBounds(const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
     juce::Label* createSliderTextBox(juce::Slider&) override;
 private:
-    juce::Typeface::Ptr medFace, semiFace, monoFace;
+    juce::Typeface::Ptr medFace, semiFace, monoFace, displayFace;
 };
 
 class RoomWindow : public juce::Component, public juce::SettableTooltipClient {
@@ -126,6 +128,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att[kKnobs], volAtt;
     juce::ComboBox roomBox; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> roomAtt;
     juce::TextButton octDown { "-" }, octUp { "+" };
+    int lowKey = 36;
 };
 
 class Blueprint : public juce::Component {
@@ -183,6 +186,7 @@ private:
     bool lastLoad = false, lastMissing = false;
     float meter = 0, sway = 0, breath = 0;
     std::vector<juce::Point<float>> smoke;
+    juce::Image backdrop; // static picture of the house, drawn once
     juce::Random fx { 3 };
     void timerCallback() override { tick(); }
     void selectRoom(int r);

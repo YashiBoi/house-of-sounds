@@ -39,9 +39,10 @@ juce_add_plugin(HouseOfSounds
   PRODUCT_NAME "House of Sounds")
 
 juce_add_binary_data(HosAssets SOURCES
-  assets/fonts/IBMPlexSansCondensed-Medium.ttf
-  assets/fonts/IBMPlexSansCondensed-SemiBold.ttf
-  assets/fonts/IBMPlexMono-Medium.ttf)
+  assets/fonts/Archivo-Medium.ttf
+  assets/fonts/Archivo-SemiBold.ttf
+  assets/fonts/BigShouldersDisplay-Bold.ttf
+  assets/fonts/DMMono-Medium.ttf)
 
 set(HOS_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_sources(HouseOfSounds PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
